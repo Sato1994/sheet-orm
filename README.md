@@ -1,5 +1,9 @@
 # SheetORM
 
+[![CI](https://github.com/Sato1994/sheet-orm/actions/workflows/ci.yml/badge.svg)](https://github.com/Sato1994/sheet-orm/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
+![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
+
 A type-safe, Prisma-like client for Google Sheets.
 
 > **Status: early development.** The read-only query API is implemented. Write operations are planned for a later release.
@@ -184,6 +188,8 @@ Values are read with `UNFORMATTED_VALUE`, so display formatting (thousands separ
 
 ## Development
 
+Requires Node.js 20 or later and pnpm 10. CI runs on Node.js 20 and 22.
+
 ```bash
 pnpm install
 pnpm check
@@ -194,6 +200,18 @@ pnpm build
 pnpm pack:check
 ```
 
+See [CONTRIBUTING.md](./CONTRIBUTING.md) for development guidelines.
+
+## Contributing
+
+Contributions are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md) and [CODE_OF_CONDUCT.md](./CODE_OF_CONDUCT.md) before opening a pull request.
+
+## Security
+
+Please report vulnerabilities privately. See [SECURITY.md](./SECURITY.md) for details. Do not include service account keys, spreadsheet IDs, or sheet contents in public issues.
+
 ## License
 
 MIT
+
+SheetORM is an independent project and is not affiliated with or endorsed by Google.
