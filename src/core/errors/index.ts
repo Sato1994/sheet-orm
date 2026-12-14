@@ -28,9 +28,10 @@ export class AuthenticationError extends SheetORMError {
 export class CredentialsError extends SheetORMError {
   constructor(
     public readonly filePath: string,
-    cause?: Error
+    cause?: Error,
+    message?: string
   ) {
-    super(`Failed to load credentials from: ${filePath}`)
+    super(message ?? `Failed to load credentials from: ${filePath}`)
     this.name = 'CredentialsError'
     if (cause) {
       this.cause = cause
@@ -68,5 +69,68 @@ export class SheetNotFoundError extends SheetORMError {
   constructor(public readonly sheetName: string) {
     super(`Sheet not found: ${sheetName}`)
     this.name = 'SheetNotFoundError'
+  }
+}
+
+/**
+ * Error thrown when a query is invalid
+ */
+export class InvalidQueryError extends SheetORMError {
+  constructor(
+    message: string,
+    public readonly field?: string
+  ) {
+    super(message)
+    this.name = 'InvalidQueryError'
+  }
+}
+
+/**
+ * Error thrown when a sheet does not match the generated schema
+ */
+export class SchemaMismatchError extends SheetORMError {
+  constructor(
+    public readonly sheetName: string,
+    public readonly missingHeaders: string[],
+    message?: string
+  ) {
+    super(message ?? `Sheet "${sheetName}" is missing headers: ${missingHeaders.join(', ')}`)
+    this.name = 'SchemaMismatchError'
+  }
+}
+
+/**
+ * Error thrown when the Google Sheets API request fails
+ */
+export class SheetsApiError extends SheetORMError {
+  constructor(
+    message: string,
+    public readonly status?: number,
+    cause?: Error
+  ) {
+    super(message)
+    this.name = 'SheetsApiError'
+    if (cause) {
+      this.cause = cause
+    }
+  }
+}
+
+/**
+ * Error thrown when a cell value cannot be converted to its schema type
+ */
+export class CellConversionError extends SheetORMError {
+  constructor(
+    public readonly sheetName: string,
+    public readonly column: string,
+    public readonly expectedType: string,
+    public readonly rowNumber?: number
+  ) {
+    super(
+      rowNumber === undefined
+        ? `Failed to convert "${column}" in "${sheetName}" to ${expectedType}`
+        : `Failed to convert "${column}" in "${sheetName}" at row ${rowNumber} to ${expectedType}`
+    )
+    this.name = 'CellConversionError'
   }
 }

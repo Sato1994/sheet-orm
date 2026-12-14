@@ -20,64 +20,44 @@ vi.mock('google-spreadsheet', () => {
           title: 'users',
           loadHeaderRow: vi.fn().mockResolvedValue(undefined),
           headerValues: ['id:number', 'name', 'email?', 'active:boolean'],
-          getRows: vi.fn().mockResolvedValue([
-            {
-              get: (header: string) => {
-                const data: Record<string, string> = {
-                  'id:number': '1',
-                  name: 'John',
-                  'email?': 'john@example.com',
-                  'active:boolean': 'true',
-                }
-                return data[header]
-              },
-            },
-            {
-              get: (header: string) => {
-                const data: Record<string, string> = {
-                  'id:number': '2',
-                  name: 'Jane',
-                  'email?': '',
-                  'active:boolean': 'false',
-                }
-                return data[header]
-              },
-            },
+          rowCount: 3,
+          lastColumnLetter: 'D',
+          getCellsInRange: vi.fn().mockResolvedValue([
+            [1, 'John', 'john@example.com', true],
+            [2, 'Jane', '', false],
           ]),
         },
         {
           title: 'products',
           loadHeaderRow: vi.fn().mockResolvedValue(undefined),
           headerValues: ['id:number', 'title', 'price:number'],
-          getRows: vi.fn().mockResolvedValue([]),
+          rowCount: 1,
+          lastColumnLetter: 'C',
+          getCellsInRange: vi.fn().mockResolvedValue([]),
         },
         {
           title: '日本語シート',
           loadHeaderRow: vi.fn().mockResolvedValue(undefined),
           headerValues: ['名前', '括弧（テスト）'],
-          getRows: vi.fn().mockResolvedValue([
-            {
-              get: (header: string) => {
-                const data: Record<string, string> = {
-                  名前: 'sample',
-                  '括弧（テスト）': '1000',
-                }
-                return data[header]
-              },
-            },
-          ]),
+          rowCount: 2,
+          lastColumnLetter: 'B',
+          getCellsInRange: vi.fn().mockResolvedValue([['sample', 1000]]),
         },
         {
           title: 'empty',
           loadHeaderRow: vi.fn().mockRejectedValue(new Error('No values in the header row')),
           headerValues: [],
-          getRows: vi.fn().mockResolvedValue([]),
+          rowCount: 1,
+          lastColumnLetter: 'A',
+          getCellsInRange: vi.fn().mockResolvedValue([]),
         },
         {
           title: 'blank_headers',
           loadHeaderRow: vi.fn().mockResolvedValue(undefined),
           headerValues: ['', '  '],
-          getRows: vi.fn().mockResolvedValue([]),
+          rowCount: 1,
+          lastColumnLetter: 'B',
+          getCellsInRange: vi.fn().mockResolvedValue([]),
         },
       ]
 
@@ -164,6 +144,12 @@ describe('sorm pull E2E', () => {
     expect(content).toContain('export interface SheetORMSchema {')
     expect(content).toContain('users: Users;')
     expect(content).toContain('products: Products;')
+
+    // Check for the runtime schema manifest
+    expect(content).toContain('export const schema = {')
+    expect(content).toContain('sheetName: "日本語シート"')
+    expect(content).toContain('header: "括弧（テスト）"')
+    expect(content).toContain('} as const satisfies TypedSchemaManifest<SheetORMSchema>')
   })
 
   it('should fail when credentials file does not exist', async () => {

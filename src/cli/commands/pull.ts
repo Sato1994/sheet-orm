@@ -1,15 +1,17 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { JWT } from 'google-auth-library'
 import { GoogleSpreadsheet } from 'google-spreadsheet'
-import {
-  AuthenticationError,
-  CredentialsError,
-  SpreadsheetNotFoundError,
-} from '../../core/errors/index.js'
+import { createAuthClient, loadCredentials } from '../../core/auth.js'
+import { AuthenticationError, SpreadsheetNotFoundError } from '../../core/errors/index.js'
 import { inferTypeWithNullability } from '../../core/schema/inferrer.js'
 import { parseHeader } from '../../core/schema/parser.js'
-import type { ColumnDefinition, PullOptions, SheetSchema } from '../../core/types/index.js'
+import { readSheetData } from '../../core/sheets.js'
+import type {
+  CellValue,
+  ColumnDefinition,
+  PullOptions,
+  SheetSchema,
+} from '../../core/types/index.js'
 import { generateTypeDefinition } from '../generator.js'
 
 /**
@@ -18,56 +20,9 @@ import { generateTypeDefinition } from '../generator.js'
 const SAMPLE_SIZE = 100
 
 /**
- * Load and validate service account credentials
- */
-function loadCredentials(credentialsPath: string): {
-  client_email: string
-  private_key: string
-} {
-  const absolutePath = path.resolve(credentialsPath)
-
-  if (!fs.existsSync(absolutePath)) {
-    throw new CredentialsError(credentialsPath)
-  }
-
-  try {
-    const content = fs.readFileSync(absolutePath, 'utf-8')
-    const credentials = JSON.parse(content) as {
-      client_email?: string
-      private_key?: string
-    }
-
-    if (!credentials.client_email || !credentials.private_key) {
-      throw new CredentialsError(credentialsPath)
-    }
-
-    return credentials as { client_email: string; private_key: string }
-  } catch (error) {
-    if (error instanceof CredentialsError) {
-      throw error
-    }
-    throw new CredentialsError(credentialsPath, error as Error)
-  }
-}
-
-/**
- * Create authenticated JWT client for Google API
- */
-function createAuthClient(credentials: {
-  client_email: string
-  private_key: string
-}): JWT {
-  return new JWT({
-    email: credentials.client_email,
-    key: credentials.private_key,
-    scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-  })
-}
-
-/**
  * Parse a column header with optional type inference from data
  */
-function parseColumnWithInference(header: string, dataValues: string[]): ColumnDefinition {
+function parseColumnWithInference(header: string, dataValues: CellValue[]): ColumnDefinition {
   // First, parse the header for explicit type annotations
   const parsed = parseHeader(header)
 
@@ -78,6 +33,7 @@ function parseColumnWithInference(header: string, dataValues: string[]): ColumnD
   if (!hasExplicitType && dataValues.length > 0) {
     const inferred = inferTypeWithNullability(dataValues, SAMPLE_SIZE)
     return {
+      header: parsed.header,
       name: parsed.name,
       type: inferred.type,
       nullable: parsed.nullable || inferred.nullable,
@@ -125,47 +81,26 @@ export async function pull(options: PullOptions): Promise<void> {
   for (const sheet of doc.sheetsByIndex) {
     console.log(`  → Processing sheet: ${sheet.title}`)
 
-    // Load header row and some data rows for inference
+    // Load headers and all rows using unformatted values
+    let data: Awaited<ReturnType<typeof readSheetData>>
     try {
-      await sheet.loadHeaderRow()
+      data = await readSheetData(sheet)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      console.log(`    ⚠️  Skipping (no header row): ${message}`)
+      console.log(`    ⚠️  Skipping (failed to read sheet): ${message}`)
       continue
     }
 
-    const headers = sheet.headerValues ?? []
-
-    if (headers.length === 0 || headers.every((header) => !header.trim())) {
+    const headers = data.headers.filter((header) => header.trim())
+    if (headers.length === 0) {
       console.log('    ⚠️  Skipping (no headers found)')
-      continue
-    }
-
-    // Load sample data rows for type inference
-    let rows: Awaited<ReturnType<typeof sheet.getRows>>
-    try {
-      rows = await sheet.getRows({ limit: SAMPLE_SIZE })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      console.log(`    ⚠️  Skipping (failed to load rows): ${message}`)
       continue
     }
 
     // Parse each column
     const columns: ColumnDefinition[] = []
-    for (let i = 0; i < headers.length; i++) {
-      const header = headers[i]
-
-      if (!header.trim()) {
-        console.log('    ⚠️  Skipping empty column')
-        continue
-      }
-
-      // Get values for this column from all rows
-      const dataValues = rows.map((row) => {
-        const cellValue = row.get(header)
-        return cellValue !== undefined && cellValue !== null ? String(cellValue) : ''
-      })
+    for (const header of headers) {
+      const dataValues = data.rows.map((row) => row.values[header])
 
       try {
         const column = parseColumnWithInference(header, dataValues)

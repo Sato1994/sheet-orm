@@ -7,6 +7,7 @@ describe('parseHeader', () => {
     it('should parse simple header as string type', () => {
       const result = parseHeader('name')
       expect(result).toEqual({
+        header: 'name',
         name: 'name',
         type: 'string',
         nullable: false,
@@ -23,6 +24,7 @@ describe('parseHeader', () => {
     it('should parse :number suffix', () => {
       const result = parseHeader('age:number')
       expect(result).toEqual({
+        header: 'age:number',
         name: 'age',
         type: 'number',
         nullable: false,
@@ -32,6 +34,7 @@ describe('parseHeader', () => {
     it('should parse :boolean suffix', () => {
       const result = parseHeader('active:boolean')
       expect(result).toEqual({
+        header: 'active:boolean',
         name: 'active',
         type: 'boolean',
         nullable: false,
@@ -41,6 +44,7 @@ describe('parseHeader', () => {
     it('should parse :string suffix', () => {
       const result = parseHeader('description:string')
       expect(result).toEqual({
+        header: 'description:string',
         name: 'description',
         type: 'string',
         nullable: false,
@@ -57,6 +61,7 @@ describe('parseHeader', () => {
     it('should parse ? suffix as nullable string', () => {
       const result = parseHeader('note?')
       expect(result).toEqual({
+        header: 'note?',
         name: 'note',
         type: 'string',
         nullable: true,
@@ -66,6 +71,7 @@ describe('parseHeader', () => {
     it('should combine nullable with explicit type', () => {
       const result = parseHeader('age:number?')
       expect(result).toEqual({
+        header: 'age:number?',
         name: 'age',
         type: 'number',
         nullable: true,
@@ -75,6 +81,7 @@ describe('parseHeader', () => {
     it('should handle nullable boolean', () => {
       const result = parseHeader('isVerified:boolean?')
       expect(result).toEqual({
+        header: 'isVerified:boolean?',
         name: 'isVerified',
         type: 'boolean',
         nullable: true,
@@ -93,6 +100,7 @@ describe('parseHeader', () => {
 
     it('should allow names that require quoting in generated types', () => {
       expect(parseHeader('user name')).toEqual({
+        header: 'user name',
         name: 'user name',
         type: 'string',
         nullable: false,
@@ -136,10 +144,30 @@ describe('parseHeaders', () => {
     const result = parseHeaders(headers)
 
     expect(result).toHaveLength(4)
-    expect(result[0]).toEqual({ name: 'id', type: 'number', nullable: false })
-    expect(result[1]).toEqual({ name: 'name', type: 'string', nullable: false })
-    expect(result[2]).toEqual({ name: 'email', type: 'string', nullable: true })
-    expect(result[3]).toEqual({ name: 'active', type: 'boolean', nullable: false })
+    expect(result[0]).toEqual({
+      header: 'id:number',
+      name: 'id',
+      type: 'number',
+      nullable: false,
+    })
+    expect(result[1]).toEqual({
+      header: 'name',
+      name: 'name',
+      type: 'string',
+      nullable: false,
+    })
+    expect(result[2]).toEqual({
+      header: 'email?',
+      name: 'email',
+      type: 'string',
+      nullable: true,
+    })
+    expect(result[3]).toEqual({
+      header: 'active:boolean',
+      name: 'active',
+      type: 'boolean',
+      nullable: false,
+    })
   })
 
   it('should return empty array for empty input', () => {

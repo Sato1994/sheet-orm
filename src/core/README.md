@@ -1,6 +1,6 @@
 # core/
 
-Shared foundation layer used by both CLI and Client.
+Shared foundation layer used by both the CLI and the runtime client.
 
 ## Responsibility
 
@@ -8,24 +8,31 @@ Shared foundation layer used by both CLI and Client.
 - Infer column types from data samples
 - Define shared TypeScript types
 - Provide custom error classes
+- Load service account credentials and create authenticated clients
+- Read sheet values using `UNFORMATTED_VALUE`
 
 ## Structure
 
 - `schema/` - Schema parsing and type inference logic
 - `types/` - Shared type definitions
 - `errors/` - Custom error classes
+- `auth.ts` - Credential loading and JWT creation
+- `sheets.ts` - Raw value reading with `UNFORMATTED_VALUE`
 - `index.ts` - Core module exports
 
 ## Design Principles
 
-- **No external dependencies** - Pure logic only
-- **Highly testable** - No I/O operations
+- **Pure schema logic** - `schema/` modules perform no I/O
+- **Highly testable** - Parsing and inference are deterministic
 - **Single responsibility** - Each module has one clear purpose
 
 ## Key Types
 
 ```typescript
+type CellValue = string | number | boolean | null | undefined;
+
 interface ColumnDefinition {
+  header: string;
   name: string;
   type: "string" | "number" | "boolean";
   nullable: boolean;
