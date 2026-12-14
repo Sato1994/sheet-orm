@@ -3,9 +3,9 @@ import { SheetORMError } from '../core/errors/index.js'
 import { pull } from './commands/pull.js'
 
 /**
- * Package version (will be replaced during build or read from package.json)
+ * Package version. Keep in sync with package.json (verified by tests).
  */
-const VERSION = '0.1.0'
+export const VERSION = '0.1.0'
 
 /**
  * Create and configure the CLI application
