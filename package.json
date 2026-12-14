@@ -50,8 +50,8 @@
   },
   "dependencies": {
     "cac": "^6.7.14",
-    "google-auth-library": "^10.5.0",
-    "google-spreadsheet": "^5.0.2"
+    "google-auth-library": "^10.9.1",
+    "google-spreadsheet": "^5.3.0"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
