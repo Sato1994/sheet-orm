@@ -1,0 +1,14 @@
+services:
+  dev:
+    build:
+      context: .
+      dockerfile: .devcontainer/Dockerfile
+    volumes:
+      - .:/workspace:cached
+      - pnpm-store:/home/node/.local/share/pnpm
+    working_dir: /workspace
+    tty: true
+    stdin_open: true
+
+volumes:
+  pnpm-store:

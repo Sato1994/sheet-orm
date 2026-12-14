@@ -137,3 +137,21 @@ dist
 # Vite logs files
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
+
+# Local tooling
+.cursor
+.opencode/plans/
+
+# ===== SheetORM Specific =====
+
+# Generated type definitions (created by sorm pull)
+generated/
+
+# Google Service Account credentials (NEVER commit these!)
+service-account*.json
+credentials*.json
+*-credentials.json
+*.pem
+
+# Test fixture is a fake service account (safe to commit)
+!tests/fixtures/sample-credentials.json
