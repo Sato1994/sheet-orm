@@ -14,7 +14,7 @@ vi.mock('google-spreadsheet', () => {
   return {
     GoogleSpreadsheet: class MockGoogleSpreadsheet {
       title = 'Test Spreadsheet'
-      sheetCount = 2
+      sheetCount = 5
       sheetsByIndex = [
         {
           title: 'users',
@@ -49,6 +49,34 @@ vi.mock('google-spreadsheet', () => {
           title: 'products',
           loadHeaderRow: vi.fn().mockResolvedValue(undefined),
           headerValues: ['id:number', 'title', 'price:number'],
+          getRows: vi.fn().mockResolvedValue([]),
+        },
+        {
+          title: '日本語シート',
+          loadHeaderRow: vi.fn().mockResolvedValue(undefined),
+          headerValues: ['名前', '括弧（テスト）'],
+          getRows: vi.fn().mockResolvedValue([
+            {
+              get: (header: string) => {
+                const data: Record<string, string> = {
+                  名前: 'sample',
+                  '括弧（テスト）': '1000',
+                }
+                return data[header]
+              },
+            },
+          ]),
+        },
+        {
+          title: 'empty',
+          loadHeaderRow: vi.fn().mockRejectedValue(new Error('No values in the header row')),
+          headerValues: [],
+          getRows: vi.fn().mockResolvedValue([]),
+        },
+        {
+          title: 'blank_headers',
+          loadHeaderRow: vi.fn().mockResolvedValue(undefined),
+          headerValues: ['', '  '],
           getRows: vi.fn().mockResolvedValue([]),
         },
       ]
@@ -121,6 +149,16 @@ describe('sorm pull E2E', () => {
     expect(content).toContain('export interface Products {')
     expect(content).toContain('title: string;')
     expect(content).toContain('price: number;')
+
+    // Check for Japanese headers and quoted property names
+    expect(content).toContain('export interface 日本語シート {')
+    expect(content).toContain('  名前: string;')
+    expect(content).toContain('  "括弧（テスト）": number;')
+    expect(content).toContain('  日本語シート: 日本語シート;')
+
+    // Empty sheets are skipped without aborting the whole pull
+    expect(content).not.toContain('export interface Empty {')
+    expect(content).not.toContain('BlankHeaders')
 
     // Check for SheetORMSchema
     expect(content).toContain('export interface SheetORMSchema {')

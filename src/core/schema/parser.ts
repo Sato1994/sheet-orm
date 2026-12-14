@@ -27,6 +27,9 @@ const VALID_TYPES: readonly ColumnType[] = ['string', 'number', 'boolean']
  * 3. Combined: "age:number?" → { name: "age", type: "number", nullable: true }
  * 4. Plain header: "name" → { name: "name", type: "string", nullable: false }
  *
+ * Header names do not have to be valid TypeScript identifiers. Names that
+ * cannot be used as identifiers are quoted by the generator.
+ *
  * @param header - Raw header string from spreadsheet
  * @returns Parsed column definition
  * @throws SchemaParseError if header is invalid
@@ -70,10 +73,6 @@ export function parseHeader(header: string): ColumnDefinition {
     throw new SchemaParseError('Column name cannot be empty after parsing', header)
   }
 
-  if (!isValidIdentifier(name)) {
-    throw new SchemaParseError(`Column name "${name}" is not a valid identifier`, header)
-  }
-
   return { name, type, nullable }
 }
 
@@ -85,15 +84,6 @@ export function parseHeader(header: string): ColumnDefinition {
  */
 export function parseHeaders(headers: string[]): ColumnDefinition[] {
   return headers.map((header) => parseHeader(header))
-}
-
-/**
- * Check if a string is a valid TypeScript/JavaScript identifier
- */
-function isValidIdentifier(name: string): boolean {
-  // Must start with letter, underscore, or dollar sign
-  // Can contain letters, digits, underscores, or dollar signs
-  return /^[a-zA-Z_$][a-zA-Z0-9_$]*$/.test(name)
 }
 
 /**

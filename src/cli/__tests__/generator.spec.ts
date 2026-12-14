@@ -60,6 +60,61 @@ describe('generateTypeDefinition', () => {
     expect(result).toContain('orderItems: OrderItems;')
   })
 
+  it('should quote property names that are not valid identifiers', () => {
+    const schemas: SheetSchema[] = [
+      {
+        sheetName: '2024/summary',
+        columns: [
+          { name: '名前', type: 'string', nullable: false },
+          { name: '括弧（テスト）', type: 'number', nullable: true },
+          { name: '複数行\nヘッダー', type: 'number', nullable: false },
+        ],
+      },
+    ]
+
+    const result = generateTypeDefinition(schemas)
+
+    expect(result).toContain('export interface Sheet2024Summary {')
+    expect(result).toContain('  名前: string;')
+    expect(result).toContain('  "括弧（テスト）": number | null;')
+    expect(result).toContain('  "複数行\\nヘッダー": number;')
+    expect(result).toContain('  sheet2024Summary: Sheet2024Summary;')
+  })
+
+  it('should make duplicate interface and property names unique', () => {
+    const schemas: SheetSchema[] = [
+      {
+        sheetName: 'users',
+        columns: [{ name: 'id', type: 'number', nullable: false }],
+      },
+      {
+        sheetName: 'Users',
+        columns: [{ name: 'id', type: 'number', nullable: false }],
+      },
+    ]
+
+    const result = generateTypeDefinition(schemas)
+
+    expect(result).toContain('export interface Users {')
+    expect(result).toContain('export interface Users2 {')
+    expect(result).toContain('  users: Users;')
+    expect(result).toContain('  users2: Users2;')
+  })
+
+  it('should avoid a collision with the SheetORMSchema interface', () => {
+    const schemas: SheetSchema[] = [
+      {
+        sheetName: 'SheetORMSchema',
+        columns: [{ name: 'id', type: 'number', nullable: false }],
+      },
+    ]
+
+    const result = generateTypeDefinition(schemas)
+
+    expect(result).toContain('export interface SheetORMSchema2 {')
+    expect(result).toContain('  sheetORMSchema: SheetORMSchema2;')
+  })
+
   it('should handle empty schemas array', () => {
     const result = generateTypeDefinition([])
 

@@ -91,10 +91,20 @@ describe('parseHeader', () => {
       expect(parseHeader('item1').name).toBe('item1')
     })
 
-    it('should reject invalid identifiers', () => {
-      expect(() => parseHeader('user name')).toThrow(SchemaParseError)
-      expect(() => parseHeader('123abc')).toThrow(SchemaParseError)
-      expect(() => parseHeader('user-name')).toThrow(SchemaParseError)
+    it('should allow names that require quoting in generated types', () => {
+      expect(parseHeader('user name')).toEqual({
+        name: 'user name',
+        type: 'string',
+        nullable: false,
+      })
+      expect(parseHeader('123abc').name).toBe('123abc')
+      expect(parseHeader('user-name').name).toBe('user-name')
+    })
+
+    it('should allow non-ASCII names', () => {
+      expect(parseHeader('名前').name).toBe('名前')
+      expect(parseHeader('括弧（テスト）').name).toBe('括弧（テスト）')
+      expect(parseHeader('複数行\nヘッダー').name).toBe('複数行\nヘッダー')
     })
   })
 

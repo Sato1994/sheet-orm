@@ -126,21 +126,41 @@ export async function pull(options: PullOptions): Promise<void> {
     console.log(`  → Processing sheet: ${sheet.title}`)
 
     // Load header row and some data rows for inference
-    await sheet.loadHeaderRow()
-    const headers = sheet.headerValues
+    try {
+      await sheet.loadHeaderRow()
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      console.log(`    ⚠️  Skipping (no header row): ${message}`)
+      continue
+    }
 
-    if (headers.length === 0) {
+    const headers = sheet.headerValues ?? []
+
+    if (headers.length === 0 || headers.every((header) => !header.trim())) {
       console.log('    ⚠️  Skipping (no headers found)')
       continue
     }
 
     // Load sample data rows for type inference
-    const rows = await sheet.getRows({ limit: SAMPLE_SIZE })
+    let rows: Awaited<ReturnType<typeof sheet.getRows>>
+    try {
+      rows = await sheet.getRows({ limit: SAMPLE_SIZE })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      console.log(`    ⚠️  Skipping (failed to load rows): ${message}`)
+      continue
+    }
 
     // Parse each column
     const columns: ColumnDefinition[] = []
     for (let i = 0; i < headers.length; i++) {
       const header = headers[i]
+
+      if (!header.trim()) {
+        console.log('    ⚠️  Skipping empty column')
+        continue
+      }
+
       // Get values for this column from all rows
       const dataValues = rows.map((row) => {
         const cellValue = row.get(header)
@@ -150,8 +170,9 @@ export async function pull(options: PullOptions): Promise<void> {
       try {
         const column = parseColumnWithInference(header, dataValues)
         columns.push(column)
-      } catch (_error) {
-        console.log(`    ⚠️  Skipping invalid column: ${header}`)
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        console.log(`    ⚠️  Skipping invalid column "${header}": ${message}`)
       }
     }
 

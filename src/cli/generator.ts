@@ -1,23 +1,95 @@
 import type { ColumnDefinition, SheetSchema } from '../core/types/index.js'
 
+interface SchemaNames {
+  typeName: string
+  propertyName: string
+}
+
+/**
+ * Check if a string is a valid TypeScript/JavaScript identifier.
+ * Supports Unicode letters (e.g. Japanese) in addition to ASCII.
+ */
+function isValidIdentifier(name: string): boolean {
+  return /^[\p{ID_Start}_$][\p{ID_Continue}$]*$/u.test(name)
+}
+
+/**
+ * Capitalize the first character of a word.
+ * Already-capitalized words such as "OrderItems" keep their internal casing.
+ */
+function capitalizeWord(word: string): string {
+  if (!word) {
+    return word
+  }
+
+  if (word === word.toUpperCase()) {
+    return word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()
+  }
+
+  return word.charAt(0).toUpperCase() + word.slice(1)
+}
+
 /**
  * Convert sheet name to PascalCase interface name
- * Examples: "users" → "Users", "order_items" → "OrderItems"
+ * Examples: "users" → "Users", "order_items" → "OrderItems", "2024/summary" → "Sheet2024Summary"
  */
 function toPascalCase(name: string): string {
-  return name
-    .split(/[_\s-]+/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join('')
+  const words = name.split(/[_\s-]+|[^\p{ID_Continue}$]+/u).filter((word) => word.length > 0)
+
+  const pascal = words.map(capitalizeWord).join('')
+
+  if (!pascal) {
+    return 'Sheet'
+  }
+
+  return /^[\p{ID_Start}_$]/u.test(pascal) ? pascal : `Sheet${pascal}`
 }
 
 /**
  * Convert sheet name to camelCase property name
- * Examples: "Users" → "users", "order_items" → "orderItems"
+ * Examples: "Users" → "users", "order_items" → "orderItems", "2024/summary" → "sheet2024Summary"
  */
 function toCamelCase(name: string): string {
   const pascal = toPascalCase(name)
   return pascal.charAt(0).toLowerCase() + pascal.slice(1)
+}
+
+/**
+ * Format a column name as a TypeScript property name.
+ * Names that are not valid identifiers are emitted as quoted strings.
+ */
+function formatPropertyName(name: string): string {
+  return isValidIdentifier(name) ? name : JSON.stringify(name)
+}
+
+/**
+ * Assign unique interface and schema property names to each sheet
+ */
+function buildSchemaNames(schemas: SheetSchema[]): SchemaNames[] {
+  // Reserve the generated root interface name to avoid a duplicate declaration
+  const usedTypeNames = new Set<string>(['SheetORMSchema'])
+  const usedPropertyNames = new Set<string>()
+
+  return schemas.map((schema) => ({
+    typeName: makeUnique(toPascalCase(schema.sheetName), usedTypeNames),
+    propertyName: makeUnique(toCamelCase(schema.sheetName), usedPropertyNames),
+  }))
+}
+
+/**
+ * Return a unique name by appending a numeric suffix when needed
+ */
+function makeUnique(base: string, used: Set<string>): string {
+  let candidate = base
+  let suffix = 2
+
+  while (used.has(candidate)) {
+    candidate = `${base}${suffix}`
+    suffix += 1
+  }
+
+  used.add(candidate)
+  return candidate
 }
 
 /**
@@ -31,23 +103,20 @@ function mapTypeToTS(column: ColumnDefinition): string {
 /**
  * Generate TypeScript interface for a single sheet schema
  */
-function generateInterface(schema: SheetSchema): string {
-  const interfaceName = toPascalCase(schema.sheetName)
-  const properties = schema.columns.map((col) => `  ${col.name}: ${mapTypeToTS(col)};`).join('\n')
+function generateInterface(schema: SheetSchema, typeName: string): string {
+  const properties = schema.columns
+    .map((column) => `  ${formatPropertyName(column.name)}: ${mapTypeToTS(column)};`)
+    .join('\n')
 
-  return `export interface ${interfaceName} {\n${properties}\n}`
+  return `export interface ${typeName} {\n${properties}\n}`
 }
 
 /**
  * Generate the main schema type that maps sheet names to their types
  */
-function generateSchemaType(schemas: SheetSchema[]): string {
-  const properties = schemas
-    .map((schema) => {
-      const propName = toCamelCase(schema.sheetName)
-      const typeName = toPascalCase(schema.sheetName)
-      return `  ${propName}: ${typeName};`
-    })
+function generateSchemaType(names: SchemaNames[]): string {
+  const properties = names
+    .map(({ propertyName, typeName }) => `  ${propertyName}: ${typeName};`)
     .join('\n')
 
   return `export interface SheetORMSchema {\n${properties}\n}`
@@ -71,8 +140,11 @@ export function generateTypeDefinition(schemas: SheetSchema[]): string {
     return `${header}// No sheets found\nexport interface SheetORMSchema {}\n`
   }
 
-  const interfaces = schemas.map((schema) => generateInterface(schema)).join('\n\n')
-  const schemaType = generateSchemaType(schemas)
+  const names = buildSchemaNames(schemas)
+  const interfaces = schemas
+    .map((schema, index) => generateInterface(schema, names[index].typeName))
+    .join('\n\n')
+  const schemaType = generateSchemaType(names)
 
   return `${header}${interfaces}\n\n${schemaType}\n`
 }
@@ -81,5 +153,6 @@ export function generateTypeDefinition(schemas: SheetSchema[]): string {
  * Generate a single interface definition (for testing or partial generation)
  */
 export function generateSingleInterface(schema: SheetSchema): string {
-  return generateInterface(schema)
+  const [names] = buildSchemaNames([schema])
+  return generateInterface(schema, names.typeName)
 }
