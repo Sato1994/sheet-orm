@@ -4,6 +4,7 @@ export type {
   ClientOptions,
   ColumnManifest,
   ColumnValue,
+  FindFirstQuery,
   FindManyQuery,
   OrderBy,
   OrderByItem,

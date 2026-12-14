@@ -9,6 +9,7 @@ Shared foundation layer used by both the CLI and the runtime client.
 - Define shared TypeScript types
 - Provide custom error classes
 - Load service account credentials and create authenticated clients
+- Read sheet values using `UNFORMATTED_VALUE`
 
 ## Structure
 
@@ -16,6 +17,7 @@ Shared foundation layer used by both the CLI and the runtime client.
 - `types/` - Shared type definitions
 - `errors/` - Custom error classes
 - `auth.ts` - Credential loading and JWT creation
+- `sheets.ts` - Raw value reading with `UNFORMATTED_VALUE`
 - `index.ts` - Core module exports
 
 ## Design Principles
@@ -27,6 +29,8 @@ Shared foundation layer used by both the CLI and the runtime client.
 ## Key Types
 
 ```typescript
+type CellValue = string | number | boolean | null | undefined;
+
 interface ColumnDefinition {
   header: string;
   name: string;

@@ -4,6 +4,11 @@
 export type ColumnType = 'string' | 'number' | 'boolean'
 
 /**
+ * Raw value returned by the Google Sheets API
+ */
+export type CellValue = string | number | boolean | null | undefined
+
+/**
  * Definition of a single column parsed from spreadsheet header
  */
 export interface ColumnDefinition {

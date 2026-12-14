@@ -22,8 +22,13 @@ export function loadCredentials(
   source: string | ServiceAccountCredentials
 ): ServiceAccountCredentials {
   if (typeof source !== 'string') {
-    if (!source.client_email || !source.private_key) {
-      throw new CredentialsError('<object>')
+    if (
+      typeof source.client_email !== 'string' ||
+      source.client_email.length === 0 ||
+      typeof source.private_key !== 'string' ||
+      source.private_key.length === 0
+    ) {
+      throw new CredentialsError('credentials object', undefined, 'Invalid credentials object')
     }
     return source
   }
@@ -38,7 +43,12 @@ export function loadCredentials(
     const content = fs.readFileSync(absolutePath, 'utf-8')
     const parsed = JSON.parse(content) as Partial<ServiceAccountCredentials>
 
-    if (!parsed.client_email || !parsed.private_key) {
+    if (
+      typeof parsed.client_email !== 'string' ||
+      parsed.client_email.length === 0 ||
+      typeof parsed.private_key !== 'string' ||
+      parsed.private_key.length === 0
+    ) {
       throw new CredentialsError(source)
     }
 

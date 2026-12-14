@@ -1,11 +1,12 @@
 import { CellConversionError } from '../core/errors/index.js'
+import type { CellValue } from '../core/types/index.js'
 import type { ColumnManifest } from './types.js'
 
 /**
  * Check whether a raw cell value is empty
  */
-export function isEmptyCell(raw: string | undefined): boolean {
-  return raw === undefined || raw.trim() === ''
+export function isEmptyCell(raw: CellValue): boolean {
+  return raw === undefined || raw === null || (typeof raw === 'string' && raw.trim() === '')
 }
 
 /**
@@ -22,14 +23,16 @@ export function isEmptyCell(raw: string | undefined): boolean {
  * @param column - Column metadata
  * @param sheetName - Sheet name used for error context
  * @param property - Property name used for error context
+ * @param rowNumber - Optional 1-based sheet row number used for error context
  * @returns Converted value
  * @throws CellConversionError if the value cannot be converted
  */
 export function convertCell(
-  raw: string | undefined,
+  raw: CellValue,
   column: ColumnManifest,
   sheetName: string,
-  property: string
+  property: string,
+  rowNumber?: number
 ): string | number | boolean | null {
   if (isEmptyCell(raw)) {
     if (column.nullable) {
@@ -40,32 +43,44 @@ export function convertCell(
       return ''
     }
 
-    throw new CellConversionError(sheetName, property, column.type)
+    throw new CellConversionError(sheetName, property, column.type, rowNumber)
   }
-
-  const value = raw as string
 
   switch (column.type) {
     case 'string':
-      return value
+      if (typeof raw === 'string') {
+        return raw
+      }
+      if (typeof raw === 'number' || typeof raw === 'boolean') {
+        return String(raw)
+      }
+      throw new CellConversionError(sheetName, property, column.type, rowNumber)
 
     case 'number': {
-      const parsed = Number(value)
+      const parsed =
+        typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : Number.NaN
       if (!Number.isFinite(parsed)) {
-        throw new CellConversionError(sheetName, property, column.type)
+        throw new CellConversionError(sheetName, property, column.type, rowNumber)
       }
       return parsed
     }
 
     case 'boolean': {
-      const normalized = value.trim().toLowerCase()
+      if (typeof raw === 'boolean') {
+        return raw
+      }
+      if (typeof raw !== 'string') {
+        throw new CellConversionError(sheetName, property, column.type, rowNumber)
+      }
+
+      const normalized = raw.trim().toLowerCase()
       if (normalized === 'true') {
         return true
       }
       if (normalized === 'false') {
         return false
       }
-      throw new CellConversionError(sheetName, property, column.type)
+      throw new CellConversionError(sheetName, property, column.type, rowNumber)
     }
   }
 }

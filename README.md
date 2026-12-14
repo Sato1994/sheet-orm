@@ -31,6 +31,8 @@ Until the package is published, install it from the repository:
 pnpm add github:Sato1994/sheet-orm
 ```
 
+The repository defines a `prepare` script, so the package is built during installation.
+
 ## 1. Prepare a service account
 
 1. Create a Google Cloud project.
@@ -86,10 +88,12 @@ The first row must contain the column headers.
 | `note?` | `string \| null` |
 | `score:number?` | `number \| null` |
 
-- Without a type suffix, the type is inferred from the sampled data.
+- Without a type suffix, the type is inferred from the first 100 rows. Nullability is checked against all rows.
 - Use `?` to mark a column as nullable.
+- An explicit type without `?` is non-nullable, even if the sheet contains empty cells.
 - Headers do not need to be valid TypeScript identifiers. Names containing spaces, parentheses, or newlines are emitted as quoted property names.
 - Sheet names are converted to safe interface and property names.
+- `AND` and `OR` are reserved query operator names and cannot be used as filter fields.
 
 ## 3. Query data
 
@@ -119,10 +123,16 @@ const first = await db.users.findFirst({
 The generated file contains both the row interfaces and the runtime schema manifest used by `createClient`.
 
 ```ts
+import type { TypedSchemaManifest } from 'sheet-orm'
+
 export interface Users {
   id: number
   name: string
   email: string | null
+}
+
+export interface SheetORMSchema {
+  users: Users
 }
 
 export const schema = {
@@ -134,7 +144,7 @@ export const schema = {
       email: { header: 'email?', type: 'string', nullable: true },
     },
   },
-} as const
+} as const satisfies TypedSchemaManifest<SheetORMSchema>
 ```
 
 ## Query operators
@@ -148,26 +158,28 @@ export const schema = {
 | `AND`, `OR` | Where clauses |
 
 - Multiple fields are combined with AND.
+- `AND` and `OR` are reserved logical operator keys.
 - `null` can be used for equality checks on nullable columns.
 - `null` values are always sorted last.
 - String sorting uses code-unit order.
+- `findFirst` accepts the same options as `findMany` except `limit`.
 
 ## Value conversion
+
+Values are read with `UNFORMATTED_VALUE`, so display formatting (thousands separators, currency symbols, percentages) does not affect conversion.
 
 | Type | Empty cell, nullable | Empty cell, non-nullable | Non-empty cell |
 |------|----------------------|--------------------------|----------------|
 | `string` | `null` | `''` | Original string |
-| `number` | `null` | `CellConversionError` | `Number(value)`; `NaN` and `Infinity` are rejected |
-| `boolean` | `null` | `CellConversionError` | `true` / `false` (case-insensitive) |
-
-Numbers with thousands separators, currency symbols, or units are not parsed automatically. Format the sheet as numeric data or use a `string` column.
+| `number` | `null` | `CellConversionError` | Native number or numeric string; `NaN` and `Infinity` are rejected |
+| `boolean` | `null` | `CellConversionError` | Native boolean or `true` / `false` string (case-insensitive) |
 
 ## Limitations
 
 - The client is read-only. `create`, `update`, and `delete` are not implemented yet.
 - Each query loads all rows from the sheet and filters/sorts in memory.
 - Relations, joins, and transactions are not supported.
-- Dates are treated as strings.
+- Dates are not converted to `Date` objects. With unformatted reads, date-formatted cells may appear as numeric serial values.
 - A generated manifest depends on the current sheet headers. If headers change, regenerate the schema.
 
 ## Development
@@ -179,6 +191,7 @@ pnpm typecheck
 pnpm typecheck:test
 pnpm test:run
 pnpm build
+pnpm pack:check
 ```
 
 ## License

@@ -12,6 +12,7 @@ export type {
   ClientOptions,
   ColumnManifest,
   ColumnValue,
+  FindFirstQuery,
   FindManyQuery,
   OrderBy,
   OrderByItem,
@@ -27,6 +28,7 @@ export type {
 
 // Re-export core types and utilities
 export type {
+  CellValue,
   ColumnType,
   ColumnDefinition,
   ServiceAccountCredentials,
@@ -43,6 +45,7 @@ export {
   InvalidQueryError,
   SchemaMismatchError,
   SchemaParseError,
+  SheetsApiError,
   SpreadsheetNotFoundError,
   SheetNotFoundError,
 } from './core/errors/index.js'

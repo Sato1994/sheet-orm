@@ -1,7 +1,7 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
 import { createClientInternal } from '../client.js'
 import type { SheetDataSource } from '../gateway.js'
-import type { SchemaManifest } from '../types.js'
+import type { SchemaManifest, TypedSchemaManifest } from '../types.js'
 
 const schema = {
   users: {
@@ -69,5 +69,82 @@ describe('client type inference', () => {
     }
 
     void invalidContains
+  })
+
+  it('should reject limit in findFirst', () => {
+    function invalidFindFirst() {
+      // @ts-expect-error limit is not allowed in findFirst
+      return db.users.findFirst({ limit: 1 })
+    }
+
+    void invalidFindFirst
+  })
+
+  it('should infer non-ASCII and quoted property names', () => {
+    const japaneseSchema = {
+      日本語シート: {
+        sheetName: '日本語シート',
+        columns: {
+          名前: { header: '名前', type: 'string', nullable: false },
+          '括弧（テスト）': { header: '括弧（テスト）', type: 'number', nullable: true },
+        },
+      },
+    } as const satisfies SchemaManifest
+
+    const japaneseDb = createClientInternal(japaneseSchema, dataSource)
+
+    type JapaneseRow = {
+      名前: string
+      '括弧（テスト）': number | null
+    }
+
+    function checkTypes() {
+      const rows: JapaneseRow[] = [] as Awaited<ReturnType<typeof japaneseDb.日本語シート.findMany>>
+      const reverse: Awaited<ReturnType<typeof japaneseDb.日本語シート.findMany>> =
+        [] as JapaneseRow[]
+      void rows
+      void reverse
+    }
+
+    void checkTypes
+  })
+})
+
+describe('TypedSchemaManifest', () => {
+  type SimpleSchema = {
+    users: {
+      id: number
+      email: string | null
+    }
+  }
+
+  it('should reject a wrong column type', () => {
+    const manifest: TypedSchemaManifest<SimpleSchema> = {
+      users: {
+        sheetName: 'users',
+        columns: {
+          // @ts-expect-error id is number, not string
+          id: { header: 'id', type: 'string', nullable: false },
+          email: { header: 'email?', type: 'string', nullable: true },
+        },
+      },
+    }
+
+    void manifest
+  })
+
+  it('should reject a wrong nullable flag', () => {
+    const manifest: TypedSchemaManifest<SimpleSchema> = {
+      users: {
+        sheetName: 'users',
+        columns: {
+          id: { header: 'id', type: 'number', nullable: false },
+          // @ts-expect-error email is nullable
+          email: { header: 'email?', type: 'string', nullable: false },
+        },
+      },
+    }
+
+    void manifest
   })
 })

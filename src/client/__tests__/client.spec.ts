@@ -1,10 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   CellConversionError,
   InvalidQueryError,
   SchemaMismatchError,
   SheetNotFoundError,
 } from '../../core/errors/index.js'
+import type { RawSheetRow } from '../../core/sheets.js'
 import { createClientInternal } from '../client.js'
 import type { SheetData, SheetDataSource } from '../gateway.js'
 import type { SchemaManifest } from '../types.js'
@@ -21,6 +22,45 @@ const schema = {
   },
 } as const satisfies SchemaManifest
 
+const headers = ['id:number', 'name', 'email?', 'active:boolean']
+
+function row(rowNumber: number, values: Record<string, string | number | boolean>): RawSheetRow {
+  return { rowNumber, values }
+}
+
+function createUsersDataSource(): SheetDataSource {
+  return {
+    async load() {
+      // no-op for tests
+    },
+    async getSheet() {
+      return {
+        headers,
+        rows: [
+          row(2, {
+            'id:number': 1,
+            name: 'Alice',
+            'email?': 'alice@example.com',
+            'active:boolean': true,
+          }),
+          row(3, {
+            'id:number': 2,
+            name: 'Bob',
+            'email?': '',
+            'active:boolean': false,
+          }),
+          row(4, {
+            'id:number': 3,
+            name: 'Carol',
+            'email?': 'carol@example.com',
+            'active:boolean': true,
+          }),
+        ],
+      }
+    },
+  }
+}
+
 function createDataSource(sheets: Record<string, SheetData>): SheetDataSource {
   return {
     async load() {
@@ -34,34 +74,6 @@ function createDataSource(sheets: Record<string, SheetData>): SheetDataSource {
       return sheet
     },
   }
-}
-
-function createUsersDataSource(): SheetDataSource {
-  return createDataSource({
-    users: {
-      headers: ['id:number', 'name', 'email?', 'active:boolean'],
-      rows: [
-        {
-          'id:number': '1',
-          name: 'Alice',
-          'email?': 'alice@example.com',
-          'active:boolean': 'true',
-        },
-        {
-          'id:number': '2',
-          name: 'Bob',
-          'email?': '',
-          'active:boolean': 'false',
-        },
-        {
-          'id:number': '3',
-          name: 'Carol',
-          'email?': 'carol@example.com',
-          'active:boolean': 'true',
-        },
-      ],
-    },
-  })
 }
 
 describe('createClientInternal', () => {
@@ -106,6 +118,98 @@ describe('createClientInternal', () => {
     expect(user).toBeNull()
   })
 
+  it('should support orderBy and offset in findFirst', async () => {
+    const db = createClientInternal(schema, createUsersDataSource())
+
+    const user = await db.users.findFirst({ orderBy: { name: 'asc' }, offset: 1 })
+
+    expect(user?.name).toBe('Bob')
+  })
+
+  it('should call load before reading a sheet', async () => {
+    const load = vi.fn(async () => {})
+    const getSheet = vi.fn(async () => ({ headers, rows: [] }))
+    const db = createClientInternal(schema, { load, getSheet })
+
+    await db.users.findMany()
+
+    expect(load).toHaveBeenCalledOnce()
+    expect(getSheet).toHaveBeenCalledOnce()
+  })
+
+  it('should avoid reading or converting rows when limit is zero', async () => {
+    const getSheet = vi.fn(async () => ({
+      headers,
+      rows: [
+        row(2, {
+          'id:number': 'not-a-number',
+          name: 'Alice',
+          'email?': '',
+          'active:boolean': true,
+        }),
+      ],
+    }))
+    const db = createClientInternal(schema, { load: vi.fn(async () => {}), getSheet })
+
+    await expect(db.users.findMany({ limit: 0 })).resolves.toEqual([])
+    expect(getSheet).not.toHaveBeenCalled()
+  })
+
+  it('should not convert later rows for findFirst', async () => {
+    const dataSource = createDataSource({
+      users: {
+        headers,
+        rows: [
+          row(2, {
+            'id:number': 1,
+            name: 'Alice',
+            'email?': '',
+            'active:boolean': true,
+          }),
+          row(3, {
+            'id:number': 'not-a-number',
+            name: 'Bob',
+            'email?': '',
+            'active:boolean': false,
+          }),
+        ],
+      },
+    })
+    const db = createClientInternal(schema, dataSource)
+
+    const user = await db.users.findFirst()
+
+    expect(user?.name).toBe('Alice')
+  })
+
+  it('should not convert fields unused by where for filtered-out rows', async () => {
+    const dataSource = createDataSource({
+      users: {
+        headers,
+        rows: [
+          row(2, {
+            'id:number': 1,
+            name: 'Alice',
+            'email?': '',
+            'active:boolean': true,
+          }),
+          row(3, {
+            'id:number': 2,
+            name: 'Bob',
+            'email?': '',
+            'active:boolean': 'not-a-boolean',
+          }),
+        ],
+      },
+    })
+    const db = createClientInternal(schema, dataSource)
+
+    const rows = await db.users.findMany({ where: { id: 1 } })
+
+    expect(rows).toHaveLength(1)
+    expect(rows[0].name).toBe('Alice')
+  })
+
   it('should throw when a required header is missing', async () => {
     const dataSource = createDataSource({
       users: {
@@ -118,23 +222,24 @@ describe('createClientInternal', () => {
     await expect(db.users.findMany()).rejects.toThrow(SchemaMismatchError)
   })
 
-  it('should throw when a cell cannot be converted', async () => {
+  it('should include the row number in conversion errors', async () => {
     const dataSource = createDataSource({
       users: {
-        headers: ['id:number', 'name', 'email?', 'active:boolean'],
+        headers,
         rows: [
-          {
+          row(7, {
             'id:number': 'not-a-number',
             name: 'Alice',
             'email?': '',
-            'active:boolean': 'true',
-          },
+            'active:boolean': true,
+          }),
         ],
       },
     })
     const db = createClientInternal(schema, dataSource)
 
-    await expect(db.users.findMany()).rejects.toThrow(CellConversionError)
+    await expect(db.users.findMany()).rejects.toThrow(/row 7/)
+    await expect(db.users.findMany()).rejects.toBeInstanceOf(CellConversionError)
   })
 
   it('should reject unknown query fields at runtime', async () => {

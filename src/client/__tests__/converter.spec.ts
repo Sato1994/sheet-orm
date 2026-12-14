@@ -66,6 +66,10 @@ describe('convertCell', () => {
       expect(convertCell('1e3', numberColumn, 'users', 'score')).toBe(1000)
     })
 
+    it('should accept native numbers', () => {
+      expect(convertCell(1234.56, numberColumn, 'users', 'score')).toBe(1234.56)
+    })
+
     it('should return null for a nullable empty cell', () => {
       expect(convertCell('', nullableNumberColumn, 'users', 'score')).toBeNull()
     })
@@ -79,6 +83,11 @@ describe('convertCell', () => {
       expect(() => convertCell('Infinity', numberColumn, 'users', 'score')).toThrow(
         CellConversionError
       )
+      expect(() => convertCell(true, numberColumn, 'users', 'score')).toThrow(CellConversionError)
+    })
+
+    it('should include the row number in conversion errors', () => {
+      expect(() => convertCell('abc', numberColumn, 'users', 'score', 42)).toThrow(/row 42/)
     })
   })
 
@@ -87,6 +96,11 @@ describe('convertCell', () => {
       expect(convertCell('true', booleanColumn, 'users', 'active')).toBe(true)
       expect(convertCell('FALSE', booleanColumn, 'users', 'active')).toBe(false)
       expect(convertCell(' True ', booleanColumn, 'users', 'active')).toBe(true)
+    })
+
+    it('should accept native booleans', () => {
+      expect(convertCell(true, booleanColumn, 'users', 'active')).toBe(true)
+      expect(convertCell(false, booleanColumn, 'users', 'active')).toBe(false)
     })
 
     it('should return null for a nullable empty cell', () => {

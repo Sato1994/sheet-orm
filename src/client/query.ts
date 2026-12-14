@@ -19,6 +19,61 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+/**
+ * Collect all field names referenced by a where clause, including nested AND/OR.
+ */
+export function collectWhereFields<Row>(where: Where<Row> | undefined): string[] {
+  if (!where) {
+    return []
+  }
+
+  const fields = new Set<string>()
+
+  const visit = (clause: Where<Row>): void => {
+    for (const [field, condition] of Object.entries(clause)) {
+      if (condition === undefined) {
+        continue
+      }
+
+      if (field === 'AND' || field === 'OR') {
+        if (Array.isArray(condition)) {
+          for (const part of condition) {
+            visit(part as Where<Row>)
+          }
+        }
+        continue
+      }
+
+      fields.add(field)
+    }
+  }
+
+  visit(where)
+  return [...fields]
+}
+
+/**
+ * Collect all field names referenced by an orderBy clause.
+ */
+export function collectOrderByFields<Row>(orderBy: OrderBy<Row> | undefined): string[] {
+  if (!orderBy) {
+    return []
+  }
+
+  const fields = new Set<string>()
+  const items = Array.isArray(orderBy) ? orderBy : [orderBy]
+
+  for (const item of items) {
+    for (const [field, direction] of Object.entries(item)) {
+      if (direction !== undefined) {
+        fields.add(field)
+      }
+    }
+  }
+
+  return [...fields]
+}
+
 function compareNonNull(left: unknown, right: unknown, field?: string): number {
   if (typeof left === 'number' && typeof right === 'number') {
     return left - right
@@ -148,7 +203,8 @@ export function applyWhere<Row extends object>(rows: Row[], where: Where<Row> | 
  */
 export function applyOrderBy<Row extends object>(
   rows: Row[],
-  orderBy: OrderBy<Row> | undefined
+  orderBy: OrderBy<Row> | undefined,
+  getValue: (row: Row, field: string) => unknown = (row, field) => (row as RowRecord)[field]
 ): Row[] {
   if (!orderBy) {
     return rows
@@ -175,8 +231,8 @@ export function applyOrderBy<Row extends object>(
 
   return [...rows].sort((left, right) => {
     for (const [field, direction] of entries) {
-      const leftValue = (left as RowRecord)[field]
-      const rightValue = (right as RowRecord)[field]
+      const leftValue = getValue(left, field)
+      const rightValue = getValue(right, field)
 
       if (leftValue === null && rightValue === null) {
         continue
@@ -215,7 +271,50 @@ export function applyLimitOffset<Row>(
   return rows.slice(start, start + limit)
 }
 
+function validateOperatorValue(field: string, operator: string, value: unknown): void {
+  switch (operator) {
+    case 'in':
+    case 'notIn':
+      if (!Array.isArray(value)) {
+        throw new InvalidQueryError(`"${operator}" for field "${field}" must be an array`, field)
+      }
+      break
+
+    case 'contains':
+      if (typeof value !== 'string') {
+        throw new InvalidQueryError(`"contains" for field "${field}" must be a string`, field)
+      }
+      break
+
+    case 'lt':
+    case 'lte':
+    case 'gt':
+    case 'gte':
+      if (typeof value !== 'number' && typeof value !== 'string') {
+        throw new InvalidQueryError(
+          `"${operator}" for field "${field}" must be a number or string`,
+          field
+        )
+      }
+      break
+
+    case 'equals':
+    case 'not':
+      if (Array.isArray(value) || isPlainObject(value)) {
+        throw new InvalidQueryError(
+          `"${operator}" for field "${field}" must be a scalar value`,
+          field
+        )
+      }
+      break
+  }
+}
+
 function validateWhere(where: RowRecord, allowedFields: ReadonlySet<string>): void {
+  if (!isPlainObject(where)) {
+    throw new InvalidQueryError('where must be an object', 'where')
+  }
+
   for (const [field, condition] of Object.entries(where)) {
     if (condition === undefined) {
       continue
@@ -238,11 +337,19 @@ function validateWhere(where: RowRecord, allowedFields: ReadonlySet<string>): vo
       throw new InvalidQueryError(`Unknown field "${field}" in where clause`, field)
     }
 
+    if (Array.isArray(condition)) {
+      throw new InvalidQueryError(
+        `Field "${field}" must not use an array directly; use "in" or "notIn"`,
+        field
+      )
+    }
+
     if (isPlainObject(condition)) {
-      for (const operator of Object.keys(condition)) {
+      for (const [operator, value] of Object.entries(condition)) {
         if (!VALID_OPERATORS.has(operator)) {
           throw new InvalidQueryError(`Unknown operator "${operator}" for field "${field}"`, field)
         }
+        validateOperatorValue(field, operator, value)
       }
     }
   }
@@ -252,9 +359,17 @@ function validateOrderBy(
   orderBy: OrderBy<Record<string, unknown>>,
   allowedFields: ReadonlySet<string>
 ): void {
+  if (!Array.isArray(orderBy) && !isPlainObject(orderBy)) {
+    throw new InvalidQueryError('orderBy must be an object or an array of objects', 'orderBy')
+  }
+
   const items = Array.isArray(orderBy) ? orderBy : [orderBy]
 
   for (const item of items) {
+    if (!isPlainObject(item)) {
+      throw new InvalidQueryError('orderBy items must be objects', 'orderBy')
+    }
+
     for (const [field, direction] of Object.entries(item)) {
       if (direction === undefined) {
         continue
@@ -276,6 +391,18 @@ export function validateQuery<Row>(
   query: FindManyQuery<Row>,
   allowedFields: readonly string[]
 ): void {
+  const queryObject: unknown = query
+  if (!isPlainObject(queryObject)) {
+    throw new InvalidQueryError('query must be an object')
+  }
+
+  const allowedKeys = new Set(['where', 'orderBy', 'limit', 'offset'])
+  for (const key of Object.keys(query)) {
+    if (!allowedKeys.has(key)) {
+      throw new InvalidQueryError(`Unknown query option "${key}"`, key)
+    }
+  }
+
   if (query.limit !== undefined && (!Number.isInteger(query.limit) || query.limit < 0)) {
     throw new InvalidQueryError('limit must be a non-negative integer', 'limit')
   }
@@ -286,11 +413,14 @@ export function validateQuery<Row>(
 
   const allowed = new Set(allowedFields)
 
-  if (query.where) {
+  if (query.where !== undefined) {
+    if (!isPlainObject(query.where)) {
+      throw new InvalidQueryError('where must be an object', 'where')
+    }
     validateWhere(query.where as RowRecord, allowed)
   }
 
-  if (query.orderBy) {
+  if (query.orderBy !== undefined) {
     validateOrderBy(query.orderBy as OrderBy<Record<string, unknown>>, allowed)
   }
 }

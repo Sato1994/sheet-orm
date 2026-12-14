@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { SchemaParseError } from '../../core/errors/index.js'
 import type { SheetSchema } from '../../core/types/index.js'
 import { generateSingleInterface, generateTypeDefinition } from '../generator.js'
 
@@ -112,6 +113,49 @@ describe('generateTypeDefinition', () => {
     expect(result).toContain('export interface Users2 {')
     expect(result).toContain('  users: Users;')
     expect(result).toContain('  users2: Users2;')
+  })
+
+  it('should avoid a collision with the TypedSchemaManifest import', () => {
+    const schemas: SheetSchema[] = [
+      {
+        sheetName: 'typed_schema_manifest',
+        columns: [{ header: 'id:number', name: 'id', type: 'number', nullable: false }],
+      },
+    ]
+
+    const result = generateTypeDefinition(schemas)
+
+    expect(result).toContain('export interface TypedSchemaManifest2 {')
+    expect(result).toContain('  typedSchemaManifest: TypedSchemaManifest2;')
+    expect(result).toContain('} as const satisfies TypedSchemaManifest<SheetORMSchema>')
+  })
+
+  it('should reject duplicate parsed column names', () => {
+    const schemas: SheetSchema[] = [
+      {
+        sheetName: 'users',
+        columns: [
+          { header: 'id', name: 'id', type: 'string', nullable: false },
+          { header: 'id:number', name: 'id', type: 'number', nullable: false },
+        ],
+      },
+    ]
+
+    expect(() => generateTypeDefinition(schemas)).toThrow(SchemaParseError)
+  })
+
+  it('should use a computed key for __proto__ columns', () => {
+    const schemas: SheetSchema[] = [
+      {
+        sheetName: 'users',
+        columns: [{ header: '__proto__', name: '__proto__', type: 'string', nullable: false }],
+      },
+    ]
+
+    const result = generateTypeDefinition(schemas)
+
+    expect(result).toContain('__proto__: string;')
+    expect(result).toContain('["__proto__"]: { header: "__proto__"')
   })
 
   it('should avoid a collision with the SheetORMSchema interface', () => {

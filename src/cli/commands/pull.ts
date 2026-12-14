@@ -5,7 +5,13 @@ import { createAuthClient, loadCredentials } from '../../core/auth.js'
 import { AuthenticationError, SpreadsheetNotFoundError } from '../../core/errors/index.js'
 import { inferTypeWithNullability } from '../../core/schema/inferrer.js'
 import { parseHeader } from '../../core/schema/parser.js'
-import type { ColumnDefinition, PullOptions, SheetSchema } from '../../core/types/index.js'
+import { readSheetData } from '../../core/sheets.js'
+import type {
+  CellValue,
+  ColumnDefinition,
+  PullOptions,
+  SheetSchema,
+} from '../../core/types/index.js'
 import { generateTypeDefinition } from '../generator.js'
 
 /**
@@ -16,7 +22,7 @@ const SAMPLE_SIZE = 100
 /**
  * Parse a column header with optional type inference from data
  */
-function parseColumnWithInference(header: string, dataValues: string[]): ColumnDefinition {
+function parseColumnWithInference(header: string, dataValues: CellValue[]): ColumnDefinition {
   // First, parse the header for explicit type annotations
   const parsed = parseHeader(header)
 
@@ -75,47 +81,26 @@ export async function pull(options: PullOptions): Promise<void> {
   for (const sheet of doc.sheetsByIndex) {
     console.log(`  → Processing sheet: ${sheet.title}`)
 
-    // Load header row and some data rows for inference
+    // Load headers and all rows using unformatted values
+    let data: Awaited<ReturnType<typeof readSheetData>>
     try {
-      await sheet.loadHeaderRow()
+      data = await readSheetData(sheet)
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
-      console.log(`    ⚠️  Skipping (no header row): ${message}`)
+      console.log(`    ⚠️  Skipping (failed to read sheet): ${message}`)
       continue
     }
 
-    const headers = sheet.headerValues ?? []
-
-    if (headers.length === 0 || headers.every((header) => !header.trim())) {
+    const headers = data.headers.filter((header) => header.trim())
+    if (headers.length === 0) {
       console.log('    ⚠️  Skipping (no headers found)')
-      continue
-    }
-
-    // Load sample data rows for type inference
-    let rows: Awaited<ReturnType<typeof sheet.getRows>>
-    try {
-      rows = await sheet.getRows({ limit: SAMPLE_SIZE })
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
-      console.log(`    ⚠️  Skipping (failed to load rows): ${message}`)
       continue
     }
 
     // Parse each column
     const columns: ColumnDefinition[] = []
-    for (let i = 0; i < headers.length; i++) {
-      const header = headers[i]
-
-      if (!header.trim()) {
-        console.log('    ⚠️  Skipping empty column')
-        continue
-      }
-
-      // Get values for this column from all rows
-      const dataValues = rows.map((row) => {
-        const cellValue = row.get(header)
-        return cellValue !== undefined && cellValue !== null ? String(cellValue) : ''
-      })
+    for (const header of headers) {
+      const dataValues = data.rows.map((row) => row.values[header])
 
       try {
         const column = parseColumnWithInference(header, dataValues)

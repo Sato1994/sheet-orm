@@ -1,18 +1,87 @@
 import { createAuthClient, loadCredentials } from '../core/auth.js'
 import { SchemaMismatchError } from '../core/errors/index.js'
+import type { RawSheetRow } from '../core/sheets.js'
 import { convertCell } from './converter.js'
 import type { SheetDataSource } from './gateway.js'
 import { GoogleSheetsDataSource } from './google-sheets.js'
-import { applyLimitOffset, applyOrderBy, applyWhere, validateQuery } from './query.js'
+import {
+  applyLimitOffset,
+  applyOrderBy,
+  collectOrderByFields,
+  collectWhereFields,
+  matchesWhere,
+  validateQuery,
+} from './query.js'
 import type {
   ClientOptions,
+  ColumnManifest,
+  FindFirstQuery,
   FindManyQuery,
+  OrderBy,
   RowOf,
   SchemaManifest,
   SheetClient,
   SheetManifest,
   SheetORMClient,
+  Where,
 } from './types.js'
+
+/**
+ * Create a row object with a null prototype so keys such as `__proto__` are safe.
+ */
+function createRecord(): Record<string, unknown> {
+  return Object.create(null) as Record<string, unknown>
+}
+
+interface Candidate {
+  row: RawSheetRow
+  values: Record<string, unknown>
+}
+
+function validateHeaders<M extends SheetManifest>(manifest: M, headers: string[]): void {
+  const missingHeaders = Object.values(manifest.columns)
+    .map((column) => column.header)
+    .filter((header) => !headers.includes(header))
+
+  if (missingHeaders.length > 0) {
+    throw new SchemaMismatchError(manifest.sheetName, missingHeaders)
+  }
+}
+
+function convertProjectedRow(
+  row: RawSheetRow,
+  columns: Record<string, ColumnManifest>,
+  sheetName: string,
+  fields: ReadonlySet<string>
+): Record<string, unknown> {
+  const record = createRecord()
+
+  for (const property of fields) {
+    if (!Object.hasOwn(columns, property)) {
+      continue
+    }
+
+    const column = columns[property]
+    record[property] = convertCell(
+      row.values[column.header],
+      column,
+      sheetName,
+      property,
+      row.rowNumber
+    )
+  }
+
+  return record
+}
+
+function convertFullRow<M extends SheetManifest>(
+  row: RawSheetRow,
+  manifest: M,
+  allFields: ReadonlySet<string>
+): RowOf<M> {
+  const record = convertProjectedRow(row, manifest.columns, manifest.sheetName, allFields)
+  return record as RowOf<M>
+}
 
 /**
  * Create a sheet client backed by a data source
@@ -22,46 +91,44 @@ function createSheetClient<M extends SheetManifest>(
   dataSource: SheetDataSource
 ): SheetClient<RowOf<M>> {
   const allowedFields = Object.keys(manifest.columns)
-
-  async function loadRows(): Promise<RowOf<M>[]> {
-    const data = await dataSource.getSheet(manifest.sheetName)
-
-    const missingHeaders = Object.values(manifest.columns)
-      .map((column) => column.header)
-      .filter((header) => !data.headers.includes(header))
-
-    if (missingHeaders.length > 0) {
-      throw new SchemaMismatchError(manifest.sheetName, missingHeaders)
-    }
-
-    return data.rows.map((row) => {
-      const record: Record<string, string | number | boolean | null> = {}
-
-      for (const [property, column] of Object.entries(manifest.columns)) {
-        record[property] = convertCell(row[column.header], column, manifest.sheetName, property)
-      }
-
-      return record as RowOf<M>
-    })
-  }
+  const allFields = new Set(allowedFields)
 
   const findMany = async (query: FindManyQuery<RowOf<M>> = {}): Promise<RowOf<M>[]> => {
     validateQuery(query, allowedFields)
 
-    let rows = await loadRows()
-
-    if (query.where) {
-      rows = applyWhere(rows, query.where)
+    if (query.limit === 0) {
+      return []
     }
 
-    if (query.orderBy) {
-      rows = applyOrderBy(rows, query.orderBy)
-    }
+    await dataSource.load()
+    const data = await dataSource.getSheet(manifest.sheetName)
+    validateHeaders(manifest, data.headers)
 
-    return applyLimitOffset(rows, query.limit, query.offset)
+    const where = query.where as unknown as Where<Record<string, unknown>> | undefined
+    const orderBy = query.orderBy as unknown as OrderBy<Record<string, unknown>> | undefined
+    const queryFields = new Set([...collectWhereFields(where), ...collectOrderByFields(orderBy)])
+
+    const candidates: Candidate[] = data.rows.map((row) => ({
+      row,
+      values: convertProjectedRow(row, manifest.columns, manifest.sheetName, queryFields),
+    }))
+
+    const filtered = where
+      ? candidates.filter((candidate) => matchesWhere(candidate.values, where))
+      : candidates
+    const sorted = orderBy
+      ? applyOrderBy<Candidate>(
+          filtered,
+          orderBy as unknown as OrderBy<Candidate>,
+          (candidate, field) => candidate.values[field]
+        )
+      : filtered
+    const selected = applyLimitOffset<Candidate>(sorted, query.limit, query.offset)
+
+    return selected.map((candidate) => convertFullRow(candidate.row, manifest, allFields))
   }
 
-  const findFirst = async (query: FindManyQuery<RowOf<M>> = {}): Promise<RowOf<M> | null> => {
+  const findFirst = async (query: FindFirstQuery<RowOf<M>> = {}): Promise<RowOf<M> | null> => {
     const rows = await findMany({ ...query, limit: 1 })
     return rows[0] ?? null
   }

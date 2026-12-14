@@ -146,4 +146,37 @@ describe('validateQuery', () => {
       InvalidQueryError
     )
   })
+
+  it('should reject invalid operator operands', () => {
+    expect(() =>
+      validateQuery({ where: { id: { in: 5 } } as unknown as Where<Row> }, allowedFields)
+    ).toThrow(InvalidQueryError)
+    expect(() =>
+      validateQuery({ where: { name: { contains: 5 } } as unknown as Where<Row> }, allowedFields)
+    ).toThrow(InvalidQueryError)
+    expect(() =>
+      validateQuery({ where: { score: { gte: true } } as unknown as Where<Row> }, allowedFields)
+    ).toThrow(InvalidQueryError)
+  })
+
+  it('should reject non-object where and orderBy values', () => {
+    expect(() => validateQuery({ where: 'invalid' as never }, allowedFields)).toThrow(
+      InvalidQueryError
+    )
+    expect(() => validateQuery({ orderBy: 'invalid' as never }, allowedFields)).toThrow(
+      InvalidQueryError
+    )
+  })
+
+  it('should reject direct arrays instead of in/notIn', () => {
+    expect(() =>
+      validateQuery({ where: { id: [1, 2] } as unknown as Where<Row> }, allowedFields)
+    ).toThrow(InvalidQueryError)
+  })
+
+  it('should reject unknown query options', () => {
+    expect(() => validateQuery({ unknown: true } as never, allowedFields)).toThrow(
+      InvalidQueryError
+    )
+  })
 })

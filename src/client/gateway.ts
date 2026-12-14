@@ -1,10 +1,9 @@
+import type { RawSheetData } from '../core/sheets.js'
+
 /**
  * Raw data loaded from a sheet
  */
-export interface SheetData {
-  headers: string[]
-  rows: Array<Record<string, string | undefined>>
-}
+export type SheetData = RawSheetData
 
 /**
  * Abstraction over Google Sheets access, used to keep the client testable

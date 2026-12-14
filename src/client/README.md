@@ -6,6 +6,7 @@ Runtime library used by applications to query Google Sheets.
 
 - Provide a Prisma-like read-only query API (`findMany`, `findFirst`)
 - Build and execute queries against Google Sheets
+- Read unformatted cell values with `UNFORMATTED_VALUE`
 - Convert raw cell values into typed values
 - Manage Google Sheets API connections
 
@@ -20,6 +21,9 @@ Write operations (`create`, `update`, `delete`) are planned for a later phase.
 - `converter.ts` - Cell value conversion
 - `query.ts` - `where`, `orderBy`, `limit`, and `offset`
 - `operations/` - Reserved for future operation modules
+
+Rows are fetched through `core/sheets.ts`, which requests `UNFORMATTED_VALUE`
+so display formatting does not affect number or boolean conversion.
 
 ## Usage Example
 
@@ -37,7 +41,13 @@ const users = await db.users.findMany({
   orderBy: { name: 'asc' },
   limit: 20,
 })
+
+const first = await db.users.findFirst({
+  where: { email: null },
+})
 ```
+
+`findFirst` accepts `FindFirstQuery`, which excludes `limit`.
 
 ## Dependencies
 

@@ -22,6 +22,10 @@ describe('inferType', () => {
     it('should infer number when some values are empty', () => {
       expect(inferType(['1', '', '2', '  ', '3'])).toBe('number')
     })
+
+    it('should infer number from native numbers', () => {
+      expect(inferType([1, 2.5, -3])).toBe('number')
+    })
   })
 
   describe('boolean inference', () => {
@@ -35,6 +39,10 @@ describe('inferType', () => {
 
     it('should infer boolean when some values are empty', () => {
       expect(inferType(['true', '', 'false', '  '])).toBe('boolean')
+    })
+
+    it('should infer boolean from native booleans', () => {
+      expect(inferType([true, false, true])).toBe('boolean')
     })
   })
 
@@ -113,6 +121,16 @@ describe('inferTypeWithNullability', () => {
     expect(result).toEqual({
       type: 'boolean',
       nullable: false,
+    })
+  })
+
+  it('should detect nullability beyond the inference sample', () => {
+    const values = [...Array(100).fill(1), '']
+    const result = inferTypeWithNullability(values)
+
+    expect(result).toEqual({
+      type: 'number',
+      nullable: true,
     })
   })
 })

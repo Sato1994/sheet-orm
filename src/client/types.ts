@@ -25,6 +25,20 @@ export interface SheetManifest {
  */
 export type SchemaManifest = Record<string, SheetManifest>
 
+type BaseTypeOf<V> = NonNullable<V> extends number
+  ? 'number'
+  : NonNullable<V> extends boolean
+    ? 'boolean'
+    : 'string'
+
+type NullableOf<V> = null extends V ? true : false
+
+type TypedColumnManifest<V> = {
+  header: string
+  type: BaseTypeOf<V>
+  nullable: NullableOf<V>
+}
+
 /**
  * Type helper that checks a generated manifest against its generated interfaces.
  *
@@ -34,7 +48,7 @@ export type TypedSchemaManifest<TSchema> = {
   [K in keyof TSchema]: {
     sheetName: string
     columns: {
-      [C in keyof TSchema[K]]: ColumnManifest
+      [C in keyof TSchema[K]]: TypedColumnManifest<TSchema[K][C]>
     }
   }
 }
@@ -111,11 +125,16 @@ export interface FindManyQuery<Row> {
 }
 
 /**
+ * Options for findFirst. `limit` is intentionally excluded.
+ */
+export type FindFirstQuery<Row> = Omit<FindManyQuery<Row>, 'limit'>
+
+/**
  * Query API for a single sheet
  */
 export interface SheetClient<Row> {
   findMany(query?: FindManyQuery<Row>): Promise<Row[]>
-  findFirst(query?: FindManyQuery<Row>): Promise<Row | null>
+  findFirst(query?: FindFirstQuery<Row>): Promise<Row | null>
 }
 
 /**

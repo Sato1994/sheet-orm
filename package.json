@@ -28,7 +28,10 @@
     "format:check": "biome format .",
     "check": "biome check .",
     "check:fix": "biome check --write .",
-    "prepublishOnly": "pnpm build"
+    "pack:check": "node scripts/check-pack.mjs",
+    "prepare": "npm run build",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run build"
   },
   "keywords": ["google-sheets", "orm", "typescript", "type-safe", "prisma-like"],
   "author": "Satoru Irie",
