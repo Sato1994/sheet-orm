@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/Sato1994/sheet-orm/actions/workflows/ci.yml/badge.svg)](https://github.com/Sato1994/sheet-orm/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
-![Node.js >= 20](https://img.shields.io/badge/node-%3E%3D20-brightgreen)
+![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
 
 A type-safe, Prisma-like client for Google Sheets.
 
@@ -19,23 +19,19 @@ A type-safe, Prisma-like client for Google Sheets.
 
 ## Requirements
 
-- Node.js 20 or later
+- Node.js 22 or later
 - A Google Cloud service account with the Google Sheets API enabled
 - The target spreadsheet shared with the service account
 
 ## Installation
 
+> **Note:** `sheet-orm` 0.1.0 is not yet published to npm. Once it is published, install it with:
+
 ```bash
 pnpm add sheet-orm
 ```
 
-Until the package is published, install it from the repository:
-
-```bash
-pnpm add github:Sato1994/sheet-orm
-```
-
-The repository defines a `prepare` script, so the package is built during installation.
+Until then, use the CLI from a local checkout as described in [2. Generate types](#2-generate-types).
 
 ## 1. Prepare a service account
 
@@ -60,18 +56,21 @@ Extract the spreadsheet ID from the URL:
 https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit
 ```
 
-Once the package is published, run the CLI:
+Once the package is installed, run the CLI from the local package:
 
 ```bash
-npx sorm pull \
+pnpm exec sorm pull \
   --sheet-id "<SPREADSHEET_ID>" \
   --credentials "$HOME/.config/sheet-orm/service-account.json" \
   --output ./generated
 ```
 
+Use `pnpm exec sorm` (or `npx --package sheet-orm sorm` for a one-off run) so the CLI from this package is used rather than an unrelated `sorm` package on npm.
+
 From a local checkout:
 
 ```bash
+pnpm install
 pnpm exec tsx bin/sorm.ts pull \
   --sheet-id "<SPREADSHEET_ID>" \
   --credentials "$HOME/.config/sheet-orm/service-account.json" \
@@ -188,7 +187,7 @@ Values are read with `UNFORMATTED_VALUE`, so display formatting (thousands separ
 
 ## Development
 
-Requires Node.js 20 or later and pnpm 10. CI runs on Node.js 20 and 22.
+Requires Node.js 22 or later and pnpm 10. CI runs on Node.js 22 and 24.
 
 ```bash
 pnpm install

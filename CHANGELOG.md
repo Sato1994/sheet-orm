@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Support for non-ASCII, quoted, and multiline headers.
 - Type inference from the first 100 rows and nullability checks across all rows.
 
+### Changed
+
+- Require Node.js 22 or later (Node.js 20 is end-of-life).
+
 ### Security
 
-- Updated `google-auth-library` to 10.9.1 and `google-spreadsheet` to 5.3.0 to remove vulnerable transitive dependencies.
+- Updated `google-auth-library` to 10.9.1 and `google-spreadsheet` to 5.3.0 to remove vulnerable production transitive dependencies.
+- Updated development dependencies (`vitest`, `vite`, `tsx`, `@types/node`) so the full dependency audit reports no known vulnerabilities.

@@ -8,7 +8,7 @@ SheetORM is currently a read-only client. Write operations, relations, and trans
 
 ## Requirements
 
-- Node.js 20 or later
+- Node.js 22 or later
 - pnpm 10 (managed through corepack)
 - A Google Cloud service account for manual end-to-end testing
 
