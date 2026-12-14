@@ -4,14 +4,44 @@
  * @packageDocumentation
  */
 
+// Runtime client
+export { createClient } from './client/index.js'
+
+// Re-export client types
+export type {
+  ClientOptions,
+  ColumnManifest,
+  ColumnValue,
+  FindManyQuery,
+  OrderBy,
+  OrderByItem,
+  RowOf,
+  SchemaManifest,
+  SheetClient,
+  SheetManifest,
+  SheetORMClient,
+  TypedSchemaManifest,
+  Where,
+  WhereValue,
+} from './client/index.js'
+
 // Re-export core types and utilities
-export type { ColumnType, ColumnDefinition, SheetSchema, PullOptions } from './core/types/index.js'
+export type {
+  ColumnType,
+  ColumnDefinition,
+  ServiceAccountCredentials,
+  SheetSchema,
+  PullOptions,
+} from './core/types/index.js'
 
 // Re-export errors for user handling
 export {
   SheetORMError,
   AuthenticationError,
+  CellConversionError,
   CredentialsError,
+  InvalidQueryError,
+  SchemaMismatchError,
   SchemaParseError,
   SpreadsheetNotFoundError,
   SheetNotFoundError,

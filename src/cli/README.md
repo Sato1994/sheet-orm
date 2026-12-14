@@ -4,19 +4,20 @@ Development-time command-line tools for SheetORM.
 
 ## Responsibility
 
-- Execute CLI commands (`sorm pull`, `sorm generate`)
-- Fetch schema from Google Sheets API
-- Generate TypeScript type definitions
-- Output generated files to user's project
+- Execute the `sorm pull` command
+- Fetch schemas from the Google Sheets API
+- Generate TypeScript interfaces and the runtime schema manifest
+- Write generated files to the user's project
 
 ## Structure
 
 - `commands/` - Individual CLI command implementations
-- `templates/` - Code generation templates
-- `index.ts` - CLI entry point (commander/cac setup)
+- `generator.ts` - TypeScript and manifest generation
+- `templates/` - Reserved for future code generation templates
+- `index.ts` - CLI entry point (cac setup)
 
 ## Dependencies
 
-- `core/` - Schema parsing and type inference
+- `core/` - Schema parsing, type inference, and authentication
 - `google-spreadsheet` - Google Sheets API access
-- `commander` or `cac` - CLI framework
+- `cac` - CLI framework

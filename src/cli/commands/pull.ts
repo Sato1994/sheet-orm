@@ -1,12 +1,8 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
-import { JWT } from 'google-auth-library'
 import { GoogleSpreadsheet } from 'google-spreadsheet'
-import {
-  AuthenticationError,
-  CredentialsError,
-  SpreadsheetNotFoundError,
-} from '../../core/errors/index.js'
+import { createAuthClient, loadCredentials } from '../../core/auth.js'
+import { AuthenticationError, SpreadsheetNotFoundError } from '../../core/errors/index.js'
 import { inferTypeWithNullability } from '../../core/schema/inferrer.js'
 import { parseHeader } from '../../core/schema/parser.js'
 import type { ColumnDefinition, PullOptions, SheetSchema } from '../../core/types/index.js'
@@ -16,53 +12,6 @@ import { generateTypeDefinition } from '../generator.js'
  * Number of data rows to sample for type inference
  */
 const SAMPLE_SIZE = 100
-
-/**
- * Load and validate service account credentials
- */
-function loadCredentials(credentialsPath: string): {
-  client_email: string
-  private_key: string
-} {
-  const absolutePath = path.resolve(credentialsPath)
-
-  if (!fs.existsSync(absolutePath)) {
-    throw new CredentialsError(credentialsPath)
-  }
-
-  try {
-    const content = fs.readFileSync(absolutePath, 'utf-8')
-    const credentials = JSON.parse(content) as {
-      client_email?: string
-      private_key?: string
-    }
-
-    if (!credentials.client_email || !credentials.private_key) {
-      throw new CredentialsError(credentialsPath)
-    }
-
-    return credentials as { client_email: string; private_key: string }
-  } catch (error) {
-    if (error instanceof CredentialsError) {
-      throw error
-    }
-    throw new CredentialsError(credentialsPath, error as Error)
-  }
-}
-
-/**
- * Create authenticated JWT client for Google API
- */
-function createAuthClient(credentials: {
-  client_email: string
-  private_key: string
-}): JWT {
-  return new JWT({
-    email: credentials.client_email,
-    key: credentials.private_key,
-    scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
-  })
-}
 
 /**
  * Parse a column header with optional type inference from data
@@ -78,6 +27,7 @@ function parseColumnWithInference(header: string, dataValues: string[]): ColumnD
   if (!hasExplicitType && dataValues.length > 0) {
     const inferred = inferTypeWithNullability(dataValues, SAMPLE_SIZE)
     return {
+      header: parsed.header,
       name: parsed.name,
       type: inferred.type,
       nullable: parsed.nullable || inferred.nullable,

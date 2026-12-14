@@ -164,6 +164,12 @@ describe('sorm pull E2E', () => {
     expect(content).toContain('export interface SheetORMSchema {')
     expect(content).toContain('users: Users;')
     expect(content).toContain('products: Products;')
+
+    // Check for the runtime schema manifest
+    expect(content).toContain('export const schema = {')
+    expect(content).toContain('sheetName: "日本語シート"')
+    expect(content).toContain('header: "括弧（テスト）"')
+    expect(content).toContain('} as const satisfies TypedSchemaManifest<SheetORMSchema>')
   })
 
   it('should fail when credentials file does not exist', async () => {

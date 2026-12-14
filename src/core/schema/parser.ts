@@ -73,7 +73,7 @@ export function parseHeader(header: string): ColumnDefinition {
     throw new SchemaParseError('Column name cannot be empty after parsing', header)
   }
 
-  return { name, type, nullable }
+  return { header: trimmed, name, type, nullable }
 }
 
 /**

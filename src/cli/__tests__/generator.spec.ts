@@ -8,9 +8,9 @@ describe('generateTypeDefinition', () => {
       {
         sheetName: 'users',
         columns: [
-          { name: 'id', type: 'number', nullable: false },
-          { name: 'name', type: 'string', nullable: false },
-          { name: 'email', type: 'string', nullable: true },
+          { header: 'id:number', name: 'id', type: 'number', nullable: false },
+          { header: 'name', name: 'name', type: 'string', nullable: false },
+          { header: 'email?', name: 'email', type: 'string', nullable: true },
         ],
       },
     ]
@@ -24,17 +24,23 @@ describe('generateTypeDefinition', () => {
     expect(result).toContain('email: string | null;')
     expect(result).toContain('export interface SheetORMSchema {')
     expect(result).toContain('users: Users;')
+    expect(result).toContain("import type { TypedSchemaManifest } from 'sheet-orm'")
+    expect(result).toContain('export const schema = {')
+    expect(result).toContain('sheetName: "users",')
+    expect(result).toContain('id: { header: "id:number", type: "number", nullable: false },')
+    expect(result).toContain('email: { header: "email?", type: "string", nullable: true },')
+    expect(result).toContain('} as const satisfies TypedSchemaManifest<SheetORMSchema>')
   })
 
   it('should generate types for multiple sheets', () => {
     const schemas: SheetSchema[] = [
       {
         sheetName: 'users',
-        columns: [{ name: 'id', type: 'number', nullable: false }],
+        columns: [{ header: 'id:number', name: 'id', type: 'number', nullable: false }],
       },
       {
         sheetName: 'products',
-        columns: [{ name: 'title', type: 'string', nullable: false }],
+        columns: [{ header: 'title', name: 'title', type: 'string', nullable: false }],
       },
     ]
 
@@ -50,7 +56,7 @@ describe('generateTypeDefinition', () => {
     const schemas: SheetSchema[] = [
       {
         sheetName: 'order_items',
-        columns: [{ name: 'id', type: 'number', nullable: false }],
+        columns: [{ header: 'id:number', name: 'id', type: 'number', nullable: false }],
       },
     ]
 
@@ -65,9 +71,9 @@ describe('generateTypeDefinition', () => {
       {
         sheetName: '2024/summary',
         columns: [
-          { name: '名前', type: 'string', nullable: false },
-          { name: '括弧（テスト）', type: 'number', nullable: true },
-          { name: '複数行\nヘッダー', type: 'number', nullable: false },
+          { header: '名前', name: '名前', type: 'string', nullable: false },
+          { header: '括弧（テスト）', name: '括弧（テスト）', type: 'number', nullable: true },
+          { header: '複数行\nヘッダー', name: '複数行\nヘッダー', type: 'number', nullable: false },
         ],
       },
     ]
@@ -79,17 +85,24 @@ describe('generateTypeDefinition', () => {
     expect(result).toContain('  "括弧（テスト）": number | null;')
     expect(result).toContain('  "複数行\\nヘッダー": number;')
     expect(result).toContain('  sheet2024Summary: Sheet2024Summary;')
+    expect(result).toContain('sheetName: "2024/summary",')
+    expect(result).toContain(
+      '      "括弧（テスト）": { header: "括弧（テスト）", type: "number", nullable: true },'
+    )
+    expect(result).toContain(
+      '      "複数行\\nヘッダー": { header: "複数行\\nヘッダー", type: "number", nullable: false },'
+    )
   })
 
   it('should make duplicate interface and property names unique', () => {
     const schemas: SheetSchema[] = [
       {
         sheetName: 'users',
-        columns: [{ name: 'id', type: 'number', nullable: false }],
+        columns: [{ header: 'id:number', name: 'id', type: 'number', nullable: false }],
       },
       {
         sheetName: 'Users',
-        columns: [{ name: 'id', type: 'number', nullable: false }],
+        columns: [{ header: 'id:number', name: 'id', type: 'number', nullable: false }],
       },
     ]
 
@@ -105,7 +118,7 @@ describe('generateTypeDefinition', () => {
     const schemas: SheetSchema[] = [
       {
         sheetName: 'SheetORMSchema',
-        columns: [{ name: 'id', type: 'number', nullable: false }],
+        columns: [{ header: 'id:number', name: 'id', type: 'number', nullable: false }],
       },
     ]
 
@@ -120,6 +133,9 @@ describe('generateTypeDefinition', () => {
 
     expect(result).toContain('No sheets found')
     expect(result).toContain('export interface SheetORMSchema {}')
+    expect(result).toContain(
+      'export const schema = {} as const satisfies TypedSchemaManifest<SheetORMSchema>'
+    )
   })
 
   it('should handle boolean type', () => {
@@ -127,8 +143,8 @@ describe('generateTypeDefinition', () => {
       {
         sheetName: 'settings',
         columns: [
-          { name: 'isEnabled', type: 'boolean', nullable: false },
-          { name: 'isVerified', type: 'boolean', nullable: true },
+          { header: 'isEnabled', name: 'isEnabled', type: 'boolean', nullable: false },
+          { header: 'isVerified?', name: 'isVerified', type: 'boolean', nullable: true },
         ],
       },
     ]
@@ -145,8 +161,8 @@ describe('generateSingleInterface', () => {
     const schema: SheetSchema = {
       sheetName: 'users',
       columns: [
-        { name: 'id', type: 'number', nullable: false },
-        { name: 'name', type: 'string', nullable: false },
+        { header: 'id:number', name: 'id', type: 'number', nullable: false },
+        { header: 'name', name: 'name', type: 'string', nullable: false },
       ],
     }
 

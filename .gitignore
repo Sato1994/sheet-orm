@@ -140,7 +140,7 @@ vite.config.ts.timestamp-*
 
 # Local tooling
 .cursor
-.opencode/plans/
+.opencode
 
 # ===== SheetORM Specific =====
 

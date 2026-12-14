@@ -7,12 +7,22 @@ export type ColumnType = 'string' | 'number' | 'boolean'
  * Definition of a single column parsed from spreadsheet header
  */
 export interface ColumnDefinition {
+  /** Original header string, including any type or nullability suffix */
+  header: string
   /** Column name (without type suffix) */
   name: string
   /** Inferred or explicit TypeScript type */
   type: ColumnType
   /** Whether the column allows null values */
   nullable: boolean
+}
+
+/**
+ * Google service account credentials
+ */
+export interface ServiceAccountCredentials {
+  client_email: string
+  private_key: string
 }
 
 /**
