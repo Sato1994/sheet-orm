@@ -1,6 +1,7 @@
 # SheetORM
 
 [![CI](https://github.com/Sato1994/sheet-orm/actions/workflows/ci.yml/badge.svg)](https://github.com/Sato1994/sheet-orm/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/sheet-orm.svg)](https://www.npmjs.com/package/sheet-orm)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 ![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
 
@@ -25,13 +26,9 @@ A type-safe, Prisma-like client for Google Sheets.
 
 ## Installation
 
-> **Note:** `sheet-orm` 0.1.0 is not yet published to npm. Once it is published, install it with:
-
 ```bash
 pnpm add sheet-orm
 ```
-
-Until then, use the CLI from a local checkout as described in [2. Generate types](#2-generate-types).
 
 ## 1. Prepare a service account
 
