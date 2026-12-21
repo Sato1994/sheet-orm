@@ -49,6 +49,9 @@ jobs:
       - name: Type check tests
         run: pnpm typecheck:test
 
+      - name: Type check examples
+        run: pnpm typecheck:examples
+
       - name: Run tests
         run: pnpm test:run
 

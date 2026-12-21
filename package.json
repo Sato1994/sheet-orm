@@ -20,6 +20,7 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit",
     "typecheck:test": "tsc --noEmit -p tsconfig.test.json",
+    "typecheck:examples": "tsc --noEmit -p tsconfig.examples.json",
     "test": "vitest",
     "test:run": "vitest run",
     "lint": "biome lint .",
@@ -33,7 +34,19 @@
     "prepack": "npm run build",
     "prepublishOnly": "npm run build"
   },
-  "keywords": ["google-sheets", "orm", "typescript", "type-safe", "prisma-like"],
+  "keywords": [
+    "google-sheets",
+    "google-sheets-api",
+    "google-sheets-orm",
+    "spreadsheet",
+    "sheets",
+    "database",
+    "orm",
+    "typescript",
+    "type-safe",
+    "prisma",
+    "prisma-like"
+  ],
   "author": "Satoru Irie",
   "license": "MIT",
   "repository": {

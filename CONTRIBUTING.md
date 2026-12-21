@@ -10,7 +10,7 @@ SheetORM is currently a read-only client. Write operations, relations, and trans
 
 - Node.js 22 or later
 - pnpm 10 (managed through corepack)
-- A Google Cloud service account for manual end-to-end testing
+- A Google Cloud service account or API key for manual end-to-end testing
 
 ## Setup
 
@@ -29,6 +29,7 @@ Run these before opening a pull request:
 pnpm check
 pnpm typecheck
 pnpm typecheck:test
+pnpm typecheck:examples
 pnpm test:run
 pnpm build
 pnpm pack:check
@@ -42,9 +43,10 @@ The automated test suite mocks Google Sheets, so no credentials are required.
 
 For manual end-to-end testing:
 
-1. Create a service account with the Google Sheets API enabled.
-2. Share a test spreadsheet with the service account as a **Viewer**.
-3. Keep the JSON key outside this repository.
+1. Create a service account or API key with the Google Sheets API enabled.
+2. For a service account, share a test spreadsheet with the service account as a **Viewer**.
+   For an API key, share a spreadsheet with **Anyone with the link** as **Viewer**.
+3. Keep the service account JSON key and API key outside this repository.
 4. Do not commit generated output, real sheet data, or credentials.
 
 ## Code style

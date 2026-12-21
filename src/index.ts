@@ -43,6 +43,7 @@ export {
   CellConversionError,
   CredentialsError,
   InvalidQueryError,
+  InvalidSpreadsheetIdError,
   SchemaMismatchError,
   SchemaParseError,
   SheetsApiError,

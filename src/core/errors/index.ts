@@ -73,6 +73,18 @@ export class SheetNotFoundError extends SheetORMError {
 }
 
 /**
+ * Error thrown when a spreadsheet ID or URL cannot be parsed
+ */
+export class InvalidSpreadsheetIdError extends SheetORMError {
+  constructor() {
+    super(
+      'Invalid spreadsheet ID or URL. Provide a Google Spreadsheet ID or a URL like https://docs.google.com/spreadsheets/d/<ID>/edit'
+    )
+    this.name = 'InvalidSpreadsheetIdError'
+  }
+}
+
+/**
  * Error thrown when a query is invalid
  */
 export class InvalidQueryError extends SheetORMError {

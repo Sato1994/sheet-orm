@@ -109,6 +109,14 @@ describe('readSheetData', () => {
     await expect(readSheetData(sheet)).rejects.toThrow(SchemaMismatchError)
   })
 
+  it('should rethrow API errors raised while loading headers', async () => {
+    const sheet = createFakeSheet()
+    const apiError = Object.assign(new Error('forbidden'), { response: { status: 403 } })
+    ;(sheet.loadHeaderRow as ReturnType<typeof vi.fn>).mockRejectedValue(apiError)
+
+    await expect(readSheetData(sheet)).rejects.toBe(apiError)
+  })
+
   it('should throw when all headers are empty', async () => {
     const sheet = createFakeSheet({ headers: ['', '  '] })
 

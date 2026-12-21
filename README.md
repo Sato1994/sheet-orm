@@ -5,6 +5,8 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 ![Node.js >= 22](https://img.shields.io/badge/node-%3E%3D22-brightgreen)
 
+English | [日本語](./README.ja.md)
+
 A type-safe, Prisma-like client for Google Sheets.
 
 > **Status: early development.** The read-only query API is implemented. Write operations are planned for a later release.
@@ -14,15 +16,19 @@ A type-safe, Prisma-like client for Google Sheets.
 - Generate TypeScript types and runtime schema metadata from a spreadsheet
 - Type-safe `findMany` and `findFirst`
 - `where`, `orderBy`, `limit`, and `offset`
-- Service account authentication
+- API key authentication for publicly shared spreadsheets
+- Service account authentication for private spreadsheets
+- Accepts spreadsheet IDs or Google Sheets URLs in `sorm pull`
 - Supports non-ASCII headers and quoted property names
 - No configuration file required
 
 ## Requirements
 
 - Node.js 22 or later
-- A Google Cloud service account with the Google Sheets API enabled
-- The target spreadsheet shared with the service account
+- The Google Sheets API enabled in a Google Cloud project
+- Either:
+  - a publicly shared spreadsheet ("Anyone with the link" as **Viewer**) and a Google API key, or
+  - a service account with access to the spreadsheet
 
 ## Installation
 
@@ -30,7 +36,94 @@ A type-safe, Prisma-like client for Google Sheets.
 pnpm add sheet-orm
 ```
 
-## 1. Prepare a service account
+## Quick start: public sheet with an API key
+
+No service account or JSON key file is required. Use this option for a
+spreadsheet shared with **Anyone with the link** as **Viewer**.
+
+### 1. Prepare an API key
+
+1. Enable the Google Sheets API in a Google Cloud project.
+2. Create an API key.
+3. Restrict the key to the Google Sheets API.
+4. For CLI or server use, do not set an HTTP referrer restriction. Use an IP
+   restriction if needed, or leave application restrictions unset for local
+   testing.
+
+Share the spreadsheet with **Anyone with the link** as **Viewer**.
+
+### 2. Generate types
+
+`--sheet-id` accepts either a spreadsheet ID or a URL. Extract the ID from the URL:
+
+```text
+https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit
+```
+
+Prefer the `SORM_API_KEY` environment variable so the key is not left in shell
+history or visible in process listings:
+
+```bash
+export SORM_API_KEY="<API_KEY>"
+
+pnpm exec sorm pull \
+  --sheet-id "<SPREADSHEET_ID_OR_URL>" \
+  --output ./generated
+```
+
+You can also pass the key explicitly with `--api-key`:
+
+```bash
+pnpm exec sorm pull \
+  --sheet-id "<SPREADSHEET_ID_OR_URL>" \
+  --api-key "<API_KEY>" \
+  --output ./generated
+```
+
+`--credentials` and `--api-key` are mutually exclusive. When `--credentials` is
+provided, `SORM_API_KEY` is ignored.
+
+Use `pnpm exec sorm` (or `npx --package sheet-orm sorm` for a one-off run) so the CLI from this package is used rather than an unrelated `sorm` package on npm.
+
+The output is written to `generated/client.ts`. Add `generated/` to `.gitignore` if you do not want to commit the generated file.
+
+### 3. Query data
+
+```ts
+import { createClient } from 'sheet-orm'
+import { schema } from './generated/client'
+
+const db = createClient(schema, {
+  sheetId: process.env.SHEET_ID!,
+  apiKey: process.env.SORM_API_KEY!,
+})
+
+const activeUsers = await db.users.findMany({
+  where: { active: true },
+  orderBy: { name: 'asc' },
+  limit: 10,
+})
+
+const userWithoutEmail = await db.users.findFirst({
+  where: { email: null },
+})
+```
+
+`createClient` expects a raw spreadsheet ID in `sheetId`, not a URL.
+
+See [examples/basic](./examples/basic/README.md) for a runnable example with
+synthetic sheet data.
+
+## Authentication options
+
+| Method | Spreadsheet sharing | Setup | Notes |
+|--------|---------------------|-------|-------|
+| API key | Anyone with the link (Viewer) | Google API key | Public sheets only; read-only |
+| Service account | Share with the service account email (Viewer) | Service account JSON key | Works with private sheets |
+
+## Service account authentication
+
+Use a service account when the spreadsheet is not publicly shared.
 
 1. Create a Google Cloud project.
 2. Enable the Google Sheets API.
@@ -45,38 +138,27 @@ mkdir -p ~/.config/sheet-orm
 # ~/.config/sheet-orm/service-account.json
 ```
 
-## 2. Generate types
-
-Extract the spreadsheet ID from the URL:
-
-```text
-https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit
-```
-
-Once the package is installed, run the CLI from the local package:
+Generate types with the credentials file:
 
 ```bash
 pnpm exec sorm pull \
-  --sheet-id "<SPREADSHEET_ID>" \
+  --sheet-id "<SPREADSHEET_ID_OR_URL>" \
   --credentials "$HOME/.config/sheet-orm/service-account.json" \
   --output ./generated
 ```
 
-Use `pnpm exec sorm` (or `npx --package sheet-orm sorm` for a one-off run) so the CLI from this package is used rather than an unrelated `sorm` package on npm.
+Query with `credentials` instead of `apiKey`:
 
-From a local checkout:
-
-```bash
-pnpm install
-pnpm exec tsx bin/sorm.ts pull \
-  --sheet-id "<SPREADSHEET_ID>" \
-  --credentials "$HOME/.config/sheet-orm/service-account.json" \
-  --output ./generated
+```ts
+const db = createClient(schema, {
+  sheetId: process.env.SHEET_ID!,
+  credentials: process.env.GOOGLE_APPLICATION_CREDENTIALS!,
+})
 ```
 
-The output is written to `generated/client.ts`. Add `generated/` to `.gitignore` if you do not want to commit the generated file.
+From a local checkout, replace `pnpm exec sorm` with `pnpm exec tsx bin/sorm.ts`.
 
-### Header syntax
+## Header syntax
 
 The first row must contain the column headers.
 
@@ -95,30 +177,7 @@ The first row must contain the column headers.
 - Sheet names are converted to safe interface and property names.
 - `AND` and `OR` are reserved query operator names and cannot be used as filter fields.
 
-## 3. Query data
-
-```ts
-import { createClient } from 'sheet-orm'
-import { schema } from './generated/client'
-
-const db = createClient(schema, {
-  sheetId: process.env.SHEET_ID!,
-  credentials: process.env.GOOGLE_APPLICATION_CREDENTIALS!,
-})
-
-const users = await db.users.findMany({
-  where: {
-    age: { gte: 20, lt: 60 },
-    name: { contains: 'a' },
-  },
-  orderBy: [{ age: 'desc' }, { name: 'asc' }],
-  limit: 50,
-})
-
-const first = await db.users.findFirst({
-  where: { email: null },
-})
-```
+## Query data
 
 The generated file contains both the row interfaces and the runtime schema manifest used by `createClient`.
 
@@ -145,6 +204,17 @@ export const schema = {
     },
   },
 } as const satisfies TypedSchemaManifest<SheetORMSchema>
+```
+
+```ts
+const users = await db.users.findMany({
+  where: {
+    age: { gte: 20, lt: 60 },
+    name: { contains: 'a' },
+  },
+  orderBy: [{ age: 'desc' }, { name: 'asc' }],
+  limit: 50,
+})
 ```
 
 ## Query operators
@@ -177,10 +247,31 @@ Values are read with `UNFORMATTED_VALUE`, so display formatting (thousands separ
 ## Limitations
 
 - The client is read-only. `create`, `update`, and `delete` are not implemented yet.
+- API key authentication can only read spreadsheets shared with anyone with the link.
 - Each query loads all rows from the sheet and filters/sorts in memory.
 - Relations, joins, and transactions are not supported.
 - Dates are not converted to `Date` objects. With unformatted reads, date-formatted cells may appear as numeric serial values.
 - A generated manifest depends on the current sheet headers. If headers change, regenerate the schema.
+- `sorm pull` accepts a spreadsheet URL, but `createClient` requires a raw spreadsheet ID. URL support for `createClient` is planned for a future release.
+
+## Roadmap
+
+- Write operations (`create`, `update`, `delete`)
+- Accept spreadsheet URLs in `createClient`
+- Relations and joins
+- Caching and large-sheet performance improvements
+
+## Troubleshooting
+
+- **"Sheet is private" / permission errors with an API key**: Share the
+  spreadsheet with **Anyone with the link** as **Viewer**.
+- **API key errors**: Confirm that the key is valid and restricted to the
+  Google Sheets API. HTTP referrer restrictions do not work for CLI/server
+  requests; use an IP restriction or no application restriction.
+- **API not enabled**: Enable the Google Sheets API in the Google Cloud project
+  that owns the API key or service account.
+- **`sorm pull` exits with an error**: Authentication, API, and network errors
+  fail the command. Empty sheets are skipped with a warning.
 
 ## Development
 
@@ -191,6 +282,7 @@ pnpm install
 pnpm check
 pnpm typecheck
 pnpm typecheck:test
+pnpm typecheck:examples
 pnpm test:run
 pnpm build
 pnpm pack:check
@@ -204,7 +296,7 @@ Contributions are welcome. Please read [CONTRIBUTING.md](./CONTRIBUTING.md) and 
 
 ## Security
 
-Please report vulnerabilities privately. See [SECURITY.md](./SECURITY.md) for details. Do not include service account keys, spreadsheet IDs, or sheet contents in public issues.
+Please report vulnerabilities privately. See [SECURITY.md](./SECURITY.md) for details. Do not include service account keys, API keys, spreadsheet IDs, or sheet contents in public issues.
 
 ## License
 

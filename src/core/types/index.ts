@@ -43,14 +43,23 @@ export interface SheetSchema {
 /**
  * Options for the pull command
  */
-export interface PullOptions {
-  /** Google Spreadsheet ID */
+export type PullOptions = {
+  /** Google Spreadsheet ID or URL */
   sheetId: string
-  /** Path to service account credentials JSON file */
-  credentials: string
   /** Output directory for generated files */
   output: string
-}
+} & (
+  | {
+      /** Path to service account credentials JSON file */
+      credentials: string
+      apiKey?: never
+    }
+  | {
+      /** Google API key for a publicly shared spreadsheet */
+      apiKey: string
+      credentials?: never
+    }
+)
 
 /**
  * Raw header information before parsing

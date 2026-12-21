@@ -1,36 +1,13 @@
 import type { JWT } from 'google-auth-library'
 import { GoogleSpreadsheet } from 'google-spreadsheet'
-import {
-  AuthenticationError,
-  SheetNotFoundError,
-  SheetORMError,
-  SheetsApiError,
-  SpreadsheetNotFoundError,
-} from '../core/errors/index.js'
+import type { SheetsAuth } from '../core/auth.js'
+import { SheetNotFoundError } from '../core/errors/index.js'
+import { classifySheetsApiError } from '../core/sheets-api-error.js'
 import { readSheetData } from '../core/sheets.js'
 import type { SheetData, SheetDataSource } from './gateway.js'
 
-function getErrorStatus(error: unknown): number | undefined {
-  if (typeof error === 'object' && error !== null) {
-    const response = (error as { response?: { status?: unknown } }).response
-    if (response && typeof response.status === 'number') {
-      return response.status
-    }
-
-    const code = (error as { code?: unknown }).code
-    if (typeof code === 'number') {
-      return code
-    }
-  }
-
-  return undefined
-}
-
-function isNotFound(error: unknown): boolean {
-  return (
-    getErrorStatus(error) === 404 ||
-    (error instanceof Error && error.message.toLowerCase().includes('not found'))
-  )
+function toGoogleAuth(auth: SheetsAuth): { apiKey: string } | JWT {
+  return auth.type === 'apiKey' ? { apiKey: auth.apiKey } : auth.client
 }
 
 /**
@@ -42,9 +19,19 @@ export class GoogleSheetsDataSource implements SheetDataSource {
 
   constructor(
     private readonly sheetId: string,
-    auth: JWT
+    private readonly auth: SheetsAuth
   ) {
-    this.doc = new GoogleSpreadsheet(sheetId, auth)
+    this.doc = new GoogleSpreadsheet(sheetId, toGoogleAuth(auth))
+  }
+
+  private classifyError(error: unknown, operation: 'load' | 'read', sheetName?: string) {
+    return classifySheetsApiError(error, {
+      authType: this.auth.type === 'apiKey' ? 'apiKey' : 'serviceAccount',
+      operation,
+      spreadsheetId: this.sheetId,
+      sheetName,
+      apiKey: this.auth.type === 'apiKey' ? this.auth.apiKey : undefined,
+    })
   }
 
   async load(): Promise<void> {
@@ -55,25 +42,7 @@ export class GoogleSheetsDataSource implements SheetDataSource {
     try {
       await this.doc.loadInfo()
     } catch (error) {
-      if (isNotFound(error)) {
-        throw new SpreadsheetNotFoundError(this.sheetId)
-      }
-
-      const status = getErrorStatus(error)
-      if (status === 401 || status === 403) {
-        throw new AuthenticationError(
-          'Failed to access spreadsheet. Check your credentials and sheet permissions.',
-          error as Error
-        )
-      }
-
-      throw new SheetsApiError(
-        status === undefined
-          ? 'Failed to access spreadsheet'
-          : `Failed to access spreadsheet (status ${status})`,
-        status,
-        error as Error
-      )
+      throw this.classifyError(error, 'load')
     }
 
     this.loaded = true
@@ -90,18 +59,7 @@ export class GoogleSheetsDataSource implements SheetDataSource {
     try {
       return await readSheetData(sheet)
     } catch (error) {
-      if (error instanceof SheetORMError) {
-        throw error
-      }
-
-      const status = getErrorStatus(error)
-      throw new SheetsApiError(
-        status === undefined
-          ? `Failed to read sheet "${sheetName}"`
-          : `Failed to read sheet "${sheetName}" (status ${status})`,
-        status,
-        error as Error
-      )
+      throw this.classifyError(error, 'read', sheetName)
     }
   }
 }

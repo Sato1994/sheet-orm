@@ -1,4 +1,4 @@
-import { createAuthClient, loadCredentials } from '../core/auth.js'
+import { createSheetsAuth } from '../core/auth.js'
 import { SchemaMismatchError } from '../core/errors/index.js'
 import type { RawSheetRow } from '../core/sheets.js'
 import { convertCell } from './converter.js'
@@ -164,8 +164,7 @@ export function createClient<M extends SchemaManifest>(
   schema: M,
   options: ClientOptions
 ): SheetORMClient<M> {
-  const credentials = loadCredentials(options.credentials)
-  const auth = createAuthClient(credentials)
+  const auth = createSheetsAuth(options)
   const dataSource = new GoogleSheetsDataSource(options.sheetId, auth)
 
   return createClientInternal(schema, dataSource)

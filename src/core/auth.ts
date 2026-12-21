@@ -1,13 +1,28 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { JWT } from 'google-auth-library'
-import { CredentialsError } from './errors/index.js'
+import { AuthenticationError, CredentialsError } from './errors/index.js'
 import type { ServiceAccountCredentials } from './types/index.js'
 
 /**
  * Read-only scope used by the CLI and the runtime client
  */
 export const READONLY_SCOPES = ['https://www.googleapis.com/auth/spreadsheets.readonly'] as const
+
+/**
+ * Resolved authentication for Google Sheets access
+ */
+export type SheetsAuth =
+  | { type: 'serviceAccount'; client: JWT }
+  | { type: 'apiKey'; apiKey: string }
+
+/**
+ * Authentication options accepted by createSheetsAuth
+ */
+export interface SheetsAuthOptions {
+  credentials?: string | ServiceAccountCredentials
+  apiKey?: string
+}
 
 /**
  * Load and validate service account credentials.
@@ -80,4 +95,44 @@ export function createAuthClient(
     key: credentials.private_key,
     scopes: [...scopes],
   })
+}
+
+/**
+ * Resolve either service account credentials or an API key into a
+ * discriminated authentication value.
+ *
+ * @param options - Service account credentials or API key
+ * @returns Resolved authentication
+ * @throws AuthenticationError if neither or both are provided, or the API key is empty
+ * @throws CredentialsError if the credentials are invalid
+ */
+export function createSheetsAuth(options: SheetsAuthOptions): SheetsAuth {
+  const hasCredentials = options.credentials !== undefined
+  const hasApiKey = options.apiKey !== undefined
+
+  if (hasCredentials && hasApiKey) {
+    throw new AuthenticationError('Provide either credentials or apiKey, not both')
+  }
+
+  if (!hasCredentials && !hasApiKey) {
+    throw new AuthenticationError('Provide either credentials or apiKey')
+  }
+
+  if (hasApiKey) {
+    const apiKey = options.apiKey?.trim() ?? ''
+    if (!apiKey) {
+      throw new AuthenticationError('API key must not be empty')
+    }
+    return { type: 'apiKey', apiKey }
+  }
+
+  const credentials = options.credentials
+  if (typeof credentials === 'string' && credentials.trim() === '') {
+    throw new CredentialsError('credentials', undefined, 'Credentials path must not be empty')
+  }
+
+  return {
+    type: 'serviceAccount',
+    client: createAuthClient(loadCredentials(credentials as string | ServiceAccountCredentials)),
+  }
 }

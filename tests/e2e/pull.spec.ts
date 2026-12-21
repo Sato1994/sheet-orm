@@ -9,6 +9,12 @@ vi.mock('google-auth-library', () => {
   }
 })
 
+const state = vi.hoisted(() => ({
+  constructorCalls: [] as Array<{ spreadsheetId: string; auth: unknown }>,
+  loadInfo: vi.fn(),
+  getCellsInRangeUsers: vi.fn(),
+}))
+
 // Mock google-spreadsheet module
 vi.mock('google-spreadsheet', () => {
   return {
@@ -22,10 +28,7 @@ vi.mock('google-spreadsheet', () => {
           headerValues: ['id:number', 'name', 'email?', 'active:boolean'],
           rowCount: 3,
           lastColumnLetter: 'D',
-          getCellsInRange: vi.fn().mockResolvedValue([
-            [1, 'John', 'john@example.com', true],
-            [2, 'Jane', '', false],
-          ]),
+          getCellsInRange: (...args: unknown[]) => state.getCellsInRangeUsers(...args),
         },
         {
           title: 'products',
@@ -61,8 +64,12 @@ vi.mock('google-spreadsheet', () => {
         },
       ]
 
-      async loadInfo() {
-        // Mock loading
+      constructor(spreadsheetId: string, auth: unknown) {
+        state.constructorCalls.push({ spreadsheetId, auth })
+      }
+
+      loadInfo() {
+        return state.loadInfo()
       }
     },
   }
@@ -70,14 +77,49 @@ vi.mock('google-spreadsheet', () => {
 
 // Import after mocks are set up
 import { pull } from '../../src/cli/commands/pull.js'
-import { CredentialsError } from '../../src/core/errors/index.js'
+import {
+  AuthenticationError,
+  CredentialsError,
+  InvalidSpreadsheetIdError,
+  SheetsApiError,
+  SpreadsheetNotFoundError,
+} from '../../src/core/errors/index.js'
 import type { PullOptions } from '../../src/core/types/index.js'
+
+async function suppressLogs<T>(fn: () => Promise<T>): Promise<{ result: T; logs: string[] }> {
+  const logs: string[] = []
+  const originalLog = console.log
+  const originalError = console.error
+  console.log = vi.fn((...args: unknown[]) => {
+    logs.push(args.map(String).join(' '))
+  })
+  console.error = vi.fn((...args: unknown[]) => {
+    logs.push(args.map(String).join(' '))
+  })
+
+  try {
+    const result = await fn()
+    return { result, logs }
+  } finally {
+    console.log = originalLog
+    console.error = originalError
+  }
+}
 
 describe('sorm pull E2E', () => {
   const testOutputDir = '/tmp/sorm-test-output'
   const credentialsPath = path.resolve('tests/fixtures/sample-credentials.json')
 
   beforeEach(() => {
+    state.constructorCalls = []
+    state.loadInfo.mockReset()
+    state.loadInfo.mockResolvedValue(undefined)
+    state.getCellsInRangeUsers.mockReset()
+    state.getCellsInRangeUsers.mockResolvedValue([
+      [1, 'John', 'john@example.com', true],
+      [2, 'Jane', '', false],
+    ])
+
     // Clean up test output directory
     if (fs.existsSync(testOutputDir)) {
       fs.rmSync(testOutputDir, { recursive: true })
@@ -98,15 +140,7 @@ describe('sorm pull E2E', () => {
       output: testOutputDir,
     }
 
-    // Suppress console output during test
-    const originalLog = console.log
-    console.log = vi.fn()
-
-    try {
-      await pull(options)
-    } finally {
-      console.log = originalLog
-    }
+    await suppressLogs(() => pull(options))
 
     // Verify output file was created
     const outputPath = path.join(testOutputDir, 'client.ts')
@@ -171,17 +205,160 @@ describe('sorm pull E2E', () => {
       output: nestedOutputDir,
     }
 
-    // Suppress console output during test
-    const originalLog = console.log
-    console.log = vi.fn()
-
-    try {
-      await pull(options)
-    } finally {
-      console.log = originalLog
-    }
+    await suppressLogs(() => pull(options))
 
     expect(fs.existsSync(nestedOutputDir)).toBe(true)
     expect(fs.existsSync(path.join(nestedOutputDir, 'client.ts'))).toBe(true)
+  })
+
+  it('should support API key authentication without credentials', async () => {
+    const options: PullOptions = {
+      sheetId: 'test-spreadsheet-id',
+      apiKey: 'test-api-key',
+      output: testOutputDir,
+    }
+
+    await suppressLogs(() => pull(options))
+
+    expect(state.constructorCalls).toHaveLength(1)
+    expect(state.constructorCalls[0]).toEqual({
+      spreadsheetId: 'test-spreadsheet-id',
+      auth: { apiKey: 'test-api-key' },
+    })
+    expect(fs.existsSync(path.join(testOutputDir, 'client.ts'))).toBe(true)
+  })
+
+  it('should resolve spreadsheet ID from a URL', async () => {
+    const options: PullOptions = {
+      sheetId: 'https://docs.google.com/spreadsheets/d/test-spreadsheet-id/edit?gid=0#gid=0',
+      apiKey: 'test-api-key',
+      output: testOutputDir,
+    }
+
+    await suppressLogs(() => pull(options))
+
+    expect(state.constructorCalls[0].spreadsheetId).toBe('test-spreadsheet-id')
+  })
+
+  it('should reject an invalid spreadsheet ID or URL', async () => {
+    const options: PullOptions = {
+      sheetId: 'https://example.com/spreadsheets/d/test-id/edit',
+      apiKey: 'test-api-key',
+      output: testOutputDir,
+    }
+
+    await expect(pull(options)).rejects.toThrow(InvalidSpreadsheetIdError)
+  })
+
+  it('should reject when both credentials and apiKey are provided at runtime', async () => {
+    const options = {
+      sheetId: 'test-id',
+      credentials: credentialsPath,
+      apiKey: 'test-api-key',
+      output: testOutputDir,
+    } as unknown as PullOptions
+
+    await expect(pull(options)).rejects.toThrow(AuthenticationError)
+  })
+
+  it('should classify a 404 load failure as SpreadsheetNotFoundError', async () => {
+    state.loadInfo.mockRejectedValue(
+      Object.assign(new Error('not found'), { response: { status: 404 } })
+    )
+
+    const options: PullOptions = {
+      sheetId: 'test-id',
+      apiKey: 'test-api-key',
+      output: testOutputDir,
+    }
+
+    await expect(pull(options)).rejects.toThrow(SpreadsheetNotFoundError)
+  })
+
+  it('should classify an API key 400 failure as AuthenticationError', async () => {
+    state.loadInfo.mockRejectedValue(
+      Object.assign(new Error('Google API error - [400] API key not valid.'), {
+        response: { status: 400 },
+      })
+    )
+
+    const options: PullOptions = {
+      sheetId: 'test-id',
+      apiKey: 'SECRET_API_KEY',
+      output: testOutputDir,
+    }
+
+    const error = await pull(options).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(AuthenticationError)
+    expect((error as Error).message).toContain('Check your API key')
+    expect((error as Error).message).not.toContain('SECRET_API_KEY')
+  })
+
+  it('should not leak an API key from a load failure', async () => {
+    const apiKey = 'SECRET_API_KEY'
+    state.loadInfo.mockRejectedValue(
+      Object.assign(
+        new Error(
+          `Request failed: GET https://sheets.googleapis.com/v4/spreadsheets/id?key=${apiKey}`
+        ),
+        { response: { status: 429 } }
+      )
+    )
+
+    const options: PullOptions = {
+      sheetId: 'test-id',
+      apiKey,
+      output: testOutputDir,
+    }
+
+    const { logs } = await suppressLogs(async () => {
+      const error = await pull(options).catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(SheetsApiError)
+      expect((error as Error).message).not.toContain(apiKey)
+      expect(((error as Error).cause as Error | undefined)?.message).not.toContain(apiKey)
+    })
+
+    expect(logs.join('\n')).not.toContain(apiKey)
+  })
+
+  it('should fail when reading a sheet fails with an authentication error', async () => {
+    state.getCellsInRangeUsers.mockRejectedValue(
+      Object.assign(new Error('forbidden'), { response: { status: 403 } })
+    )
+
+    const options: PullOptions = {
+      sheetId: 'test-id',
+      apiKey: 'SECRET_API_KEY',
+      output: testOutputDir,
+    }
+
+    await expect(suppressLogs(() => pull(options))).rejects.toThrow(AuthenticationError)
+  })
+
+  it('should fail when reading a sheet fails with a non-auth API error', async () => {
+    const apiKey = 'SECRET_API_KEY'
+    state.getCellsInRangeUsers.mockRejectedValue(
+      Object.assign(
+        new Error(`Request failed: GET https://sheets.googleapis.com/v4/values?key=${apiKey}`),
+        { response: { status: 429 } }
+      )
+    )
+
+    const options: PullOptions = {
+      sheetId: 'test-id',
+      apiKey,
+      output: testOutputDir,
+    }
+
+    let error: unknown
+    const { logs } = await suppressLogs(async () => {
+      error = await pull(options).catch((caught: unknown) => caught)
+    })
+
+    expect(error).toBeInstanceOf(SheetsApiError)
+    expect((error as Error).message).not.toContain(apiKey)
+    expect(((error as Error).cause as Error | undefined)?.message).not.toContain(apiKey)
+    expect(logs.join('\n')).not.toContain(apiKey)
   })
 })

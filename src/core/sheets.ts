@@ -57,8 +57,12 @@ export async function readSheetData(
   try {
     await sheet.loadHeaderRow()
     headers = sheet.headerValues ?? []
-  } catch {
-    throw new SchemaMismatchError(sheet.title, [], `Sheet "${sheet.title}" has no header row`)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    if (message.includes('No values in the header row')) {
+      throw new SchemaMismatchError(sheet.title, [], `Sheet "${sheet.title}" has no header row`)
+    }
+    throw error
   }
 
   if (headers.length === 0 || headers.every((header) => !header.trim())) {
