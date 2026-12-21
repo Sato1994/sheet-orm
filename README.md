@@ -54,20 +54,32 @@ Share the spreadsheet with **Anyone with the link** as **Viewer**.
 
 ### 2. Generate types
 
-`--sheet-id` accepts either a spreadsheet ID or a URL. Extract the ID from the URL:
+You can find the spreadsheet ID in the spreadsheet URL:
 
 ```text
 https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit
 ```
 
+`--sheet-id` accepts either a raw spreadsheet ID or a Google Sheets URL; the CLI
+extracts the ID from the URL.
+
 Prefer the `SORM_API_KEY` environment variable so the key is not left in shell
 history or visible in process listings:
 
 ```bash
+export SHEET_ID="<SPREADSHEET_ID>"
 export SORM_API_KEY="<API_KEY>"
 
 pnpm exec sorm pull \
-  --sheet-id "<SPREADSHEET_ID_OR_URL>" \
+  --sheet-id "$SHEET_ID" \
+  --output ./generated
+```
+
+You can also pass the full URL to `--sheet-id`:
+
+```bash
+pnpm exec sorm pull \
+  --sheet-id "<SPREADSHEET_URL>" \
   --output ./generated
 ```
 
@@ -136,6 +148,8 @@ Use a service account when the spreadsheet is not publicly shared.
 mkdir -p ~/.config/sheet-orm
 # Save the downloaded key as:
 # ~/.config/sheet-orm/service-account.json
+
+export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/sheet-orm/service-account.json"
 ```
 
 Generate types with the credentials file:
@@ -143,7 +157,7 @@ Generate types with the credentials file:
 ```bash
 pnpm exec sorm pull \
   --sheet-id "<SPREADSHEET_ID_OR_URL>" \
-  --credentials "$HOME/.config/sheet-orm/service-account.json" \
+  --credentials "$GOOGLE_APPLICATION_CREDENTIALS" \
   --output ./generated
 ```
 
@@ -270,6 +284,9 @@ Values are read with `UNFORMATTED_VALUE`, so display formatting (thousands separ
   requests; use an IP restriction or no application restriction.
 - **API not enabled**: Enable the Google Sheets API in the Google Cloud project
   that owns the API key or service account.
+- **Published sheet URL is rejected**: URLs such as
+  `https://docs.google.com/spreadsheets/d/e/.../pubhtml` (File → Share → Publish
+  to web) cannot be used with the Sheets API. Use the normal spreadsheet URL.
 - **`sorm pull` exits with an error**: Authentication, API, and network errors
   fail the command. Empty sheets are skipped with a warning.
 

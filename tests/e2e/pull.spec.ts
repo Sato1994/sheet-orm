@@ -20,7 +20,7 @@ vi.mock('google-spreadsheet', () => {
   return {
     GoogleSpreadsheet: class MockGoogleSpreadsheet {
       title = 'Test Spreadsheet'
-      sheetCount = 5
+      sheetCount = 6
       sheetsByIndex = [
         {
           title: 'users',
@@ -56,9 +56,29 @@ vi.mock('google-spreadsheet', () => {
         },
         {
           title: 'blank_headers',
-          loadHeaderRow: vi.fn().mockResolvedValue(undefined),
-          headerValues: ['', '  '],
+          loadHeaderRow: vi
+            .fn()
+            .mockRejectedValue(
+              new Error(
+                'All your header cells are blank - fill the first row with header values before trying to interact with rows'
+              )
+            ),
+          headerValues: [],
           rowCount: 1,
+          lastColumnLetter: 'B',
+          getCellsInRange: vi.fn().mockResolvedValue([]),
+        },
+        {
+          title: 'duplicate_headers',
+          loadHeaderRow: vi
+            .fn()
+            .mockRejectedValue(
+              new Error(
+                'Duplicate header detected: "id". Please make sure all non-empty headers are unique'
+              )
+            ),
+          headerValues: ['id', 'id'],
+          rowCount: 2,
           lastColumnLetter: 'B',
           getCellsInRange: vi.fn().mockResolvedValue([]),
         },
@@ -76,6 +96,7 @@ vi.mock('google-spreadsheet', () => {
 })
 
 // Import after mocks are set up
+import { JWT } from 'google-auth-library'
 import { pull } from '../../src/cli/commands/pull.js'
 import {
   AuthenticationError,
@@ -142,6 +163,10 @@ describe('sorm pull E2E', () => {
 
     await suppressLogs(() => pull(options))
 
+    expect(state.constructorCalls).toHaveLength(1)
+    expect(state.constructorCalls[0].spreadsheetId).toBe('test-spreadsheet-id')
+    expect(state.constructorCalls[0].auth).toBeInstanceOf(JWT)
+
     // Verify output file was created
     const outputPath = path.join(testOutputDir, 'client.ts')
     expect(fs.existsSync(outputPath)).toBe(true)
@@ -170,9 +195,10 @@ describe('sorm pull E2E', () => {
     expect(content).toContain('  "括弧（テスト）": number;')
     expect(content).toContain('  日本語シート: 日本語シート;')
 
-    // Empty sheets are skipped without aborting the whole pull
+    // Empty and invalid-header sheets are skipped without aborting the whole pull
     expect(content).not.toContain('export interface Empty {')
     expect(content).not.toContain('BlankHeaders')
+    expect(content).not.toContain('DuplicateHeaders')
 
     // Check for SheetORMSchema
     expect(content).toContain('export interface SheetORMSchema {')
@@ -322,6 +348,37 @@ describe('sorm pull E2E', () => {
     expect(logs.join('\n')).not.toContain(apiKey)
   })
 
+  it('should classify an API key 403 load failure as AuthenticationError', async () => {
+    state.loadInfo.mockRejectedValue(
+      Object.assign(new Error('forbidden'), { response: { status: 403 } })
+    )
+
+    const options: PullOptions = {
+      sheetId: 'test-id',
+      apiKey: 'SECRET_API_KEY',
+      output: testOutputDir,
+    }
+
+    const error = await pull(options).catch((caught: unknown) => caught)
+
+    expect(error).toBeInstanceOf(AuthenticationError)
+    expect((error as Error).message).toContain('Check your API key')
+  })
+
+  it('should classify a 401 load failure as AuthenticationError', async () => {
+    state.loadInfo.mockRejectedValue(
+      Object.assign(new Error('unauthorized'), { response: { status: 401 } })
+    )
+
+    const options: PullOptions = {
+      sheetId: 'test-id',
+      apiKey: 'test-api-key',
+      output: testOutputDir,
+    }
+
+    await expect(pull(options)).rejects.toThrow(AuthenticationError)
+  })
+
   it('should fail when reading a sheet fails with an authentication error', async () => {
     state.getCellsInRangeUsers.mockRejectedValue(
       Object.assign(new Error('forbidden'), { response: { status: 403 } })
@@ -333,7 +390,12 @@ describe('sorm pull E2E', () => {
       output: testOutputDir,
     }
 
-    await expect(suppressLogs(() => pull(options))).rejects.toThrow(AuthenticationError)
+    const { logs } = await suppressLogs(async () => {
+      const error = await pull(options).catch((caught: unknown) => caught)
+      expect(error).toBeInstanceOf(AuthenticationError)
+    })
+
+    expect(logs.join('\n')).not.toContain('SECRET_API_KEY')
   })
 
   it('should fail when reading a sheet fails with a non-auth API error', async () => {

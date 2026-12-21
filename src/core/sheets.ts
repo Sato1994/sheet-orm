@@ -59,8 +59,14 @@ export async function readSheetData(
     headers = sheet.headerValues ?? []
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
-    if (message.includes('No values in the header row')) {
+    if (
+      message.includes('No values in the header row') ||
+      message.includes('All your header cells are blank')
+    ) {
       throw new SchemaMismatchError(sheet.title, [], `Sheet "${sheet.title}" has no header row`)
+    }
+    if (message.includes('Duplicate header detected')) {
+      throw new SchemaMismatchError(sheet.title, [], `Sheet "${sheet.title}" has duplicate headers`)
     }
     throw error
   }

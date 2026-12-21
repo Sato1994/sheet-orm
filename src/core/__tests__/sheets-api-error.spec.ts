@@ -54,6 +54,16 @@ describe('classifySheetsApiError', () => {
     expect(error).toBeInstanceOf(SpreadsheetNotFoundError)
   })
 
+  it('should read a numeric status from code when response status is absent', () => {
+    const error = classifySheetsApiError(Object.assign(new Error('forbidden'), { code: 403 }), {
+      authType: 'serviceAccount',
+      operation: 'load',
+      spreadsheetId: 'sheet-id',
+    })
+
+    expect(error).toBeInstanceOf(AuthenticationError)
+  })
+
   it('should classify 401 and 403 as AuthenticationError', () => {
     expect(
       classifySheetsApiError(createHttpError('unauthorized', 401), {
@@ -156,6 +166,27 @@ describe('classifySheetsApiError', () => {
     const cause = (error as Error).cause as Error | undefined
     expect(cause?.message).not.toContain(apiKey)
     expect(cause?.message).toContain('key=[REDACTED]')
+  })
+
+  it('should redact URL-encoded API keys', () => {
+    const apiKey = 'SECRET+KEY/123'
+    const encodedKey = encodeURIComponent(apiKey)
+    const statusError = createHttpError(
+      `Request failed: GET https://sheets.googleapis.com/v4/spreadsheets/id?key=${encodedKey}`,
+      429
+    )
+    const error = classifySheetsApiError(statusError, {
+      authType: 'apiKey',
+      operation: 'read',
+      spreadsheetId: 'sheet-id',
+      sheetName: 'users',
+      apiKey,
+    })
+
+    expect(error).toBeInstanceOf(SheetsApiError)
+    const cause = (error as Error).cause as Error | undefined
+    expect(cause?.message).not.toContain(apiKey)
+    expect(cause?.message).not.toContain(encodedKey)
   })
 
   it('should redact API keys in SheetsApiError causes', () => {

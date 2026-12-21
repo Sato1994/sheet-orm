@@ -9,14 +9,21 @@ export type SheetsAuthType = 'serviceAccount' | 'apiKey'
 
 export type SheetsOperation = 'load' | 'read'
 
-export interface ClassifySheetsApiErrorOptions {
-  authType: SheetsAuthType
+interface BaseClassifySheetsApiErrorOptions {
   operation: SheetsOperation
   spreadsheetId: string
   sheetName?: string
-  /** Only passed for API key authentication so it can be redacted from errors */
-  apiKey?: string
 }
+
+export type ClassifySheetsApiErrorOptions =
+  | (BaseClassifySheetsApiErrorOptions & {
+      authType: 'apiKey'
+      apiKey: string
+    })
+  | (BaseClassifySheetsApiErrorOptions & {
+      authType: 'serviceAccount'
+      apiKey?: never
+    })
 
 const API_KEY_ERROR_PATTERN = /api[\s_-]?key|API_KEY_INVALID/i
 const QUERY_KEY_PATTERN = /([?&]key=)[^&\s"'<>)]+/gi

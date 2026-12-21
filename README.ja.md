@@ -53,19 +53,31 @@ pnpm add sheet-orm
 
 ### 2. 型を生成する
 
-`--sheet-id` にはスプレッドシート ID または URL を渡せます。URL から ID を取得する場合:
+スプレッドシートの ID は URL から確認できます。
 
 ```text
 https://docs.google.com/spreadsheets/d/<SPREADSHEET_ID>/edit
 ```
 
+`--sheet-id` には生のスプレッドシート ID または Google Sheets URL を渡せます。URL を渡した場合、
+CLI が ID を抽出します。
+
 APIキーはシェル履歴やプロセス一覧に残らないよう、`SORM_API_KEY` 環境変数の利用を推奨します。
 
 ```bash
+export SHEET_ID="<SPREADSHEET_ID>"
 export SORM_API_KEY="<API_KEY>"
 
 pnpm exec sorm pull \
-  --sheet-id "<SPREADSHEET_ID_OR_URL>" \
+  --sheet-id "$SHEET_ID" \
+  --output ./generated
+```
+
+`--sheet-id` に URL をそのまま渡すこともできます。
+
+```bash
+pnpm exec sorm pull \
+  --sheet-id "<SPREADSHEET_URL>" \
   --output ./generated
 ```
 
@@ -133,6 +145,8 @@ const userWithoutEmail = await db.users.findFirst({
 mkdir -p ~/.config/sheet-orm
 # ダウンロードしたキーを保存:
 # ~/.config/sheet-orm/service-account.json
+
+export GOOGLE_APPLICATION_CREDENTIALS="$HOME/.config/sheet-orm/service-account.json"
 ```
 
 認証情報ファイルを指定して型を生成します。
@@ -140,7 +154,7 @@ mkdir -p ~/.config/sheet-orm
 ```bash
 pnpm exec sorm pull \
   --sheet-id "<SPREADSHEET_ID_OR_URL>" \
-  --credentials "$HOME/.config/sheet-orm/service-account.json" \
+  --credentials "$GOOGLE_APPLICATION_CREDENTIALS" \
   --output ./generated
 ```
 
@@ -267,6 +281,9 @@ const users = await db.users.findMany({
   アプリケーション制限を未設定にしてください。
 - **API が有効になっていない**: APIキーまたはサービスアカウントを作成した Google Cloud
   プロジェクトで Google Sheets API を有効化してください。
+- **公開用 URL が拒否される**: `https://docs.google.com/spreadsheets/d/e/.../pubhtml`
+  （ファイル → 共有 → ウェブに公開）の形式は Sheets API のスプレッドシート ID として使えません。
+  通常のスプレッドシート URL を使用してください。
 - **`sorm pull` がエラー終了する**: 認証・API・通信エラー時はコマンドが失敗します。空シートは
   警告を出してスキップされます。
 

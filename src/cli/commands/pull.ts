@@ -2,7 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { GoogleSpreadsheet } from 'google-spreadsheet'
 import { createSheetsAuth } from '../../core/auth.js'
-import { SchemaMismatchError } from '../../core/errors/index.js'
+import { SchemaMismatchError, type SheetORMError } from '../../core/errors/index.js'
 import { inferTypeWithNullability } from '../../core/schema/inferrer.js'
 import { parseHeader } from '../../core/schema/parser.js'
 import { classifySheetsApiError } from '../../core/sheets-api-error.js'
@@ -59,9 +59,21 @@ function parseColumnWithInference(header: string, dataValues: CellValue[]): Colu
 export async function pull(options: PullOptions): Promise<void> {
   const sheetId = resolveSpreadsheetId(options.sheetId)
   const auth = createSheetsAuth(options)
-  const authType = auth.type === 'apiKey' ? 'apiKey' : 'serviceAccount'
-  const apiKey = auth.type === 'apiKey' ? auth.apiKey : undefined
   const googleAuth = auth.type === 'apiKey' ? { apiKey: auth.apiKey } : auth.client
+  const classifyError = (
+    error: unknown,
+    operation: 'load' | 'read',
+    sheetName?: string
+  ): SheetORMError => {
+    const base = { operation, spreadsheetId: sheetId, sheetName }
+    return auth.type === 'apiKey'
+      ? classifySheetsApiError(error, {
+          ...base,
+          authType: 'apiKey',
+          apiKey: auth.apiKey,
+        })
+      : classifySheetsApiError(error, { ...base, authType: 'serviceAccount' })
+  }
 
   console.log('🔄 Authenticating...')
   console.log('🔗 Connecting to Google Sheets...')
@@ -70,12 +82,7 @@ export async function pull(options: PullOptions): Promise<void> {
   try {
     await doc.loadInfo()
   } catch (error) {
-    throw classifySheetsApiError(error, {
-      authType,
-      operation: 'load',
-      spreadsheetId: sheetId,
-      apiKey,
-    })
+    throw classifyError(error, 'load')
   }
 
   console.log(`📊 Found spreadsheet: ${doc.title}`)
@@ -95,13 +102,7 @@ export async function pull(options: PullOptions): Promise<void> {
         console.log(`    ⚠️  Skipping (${error.message})`)
         continue
       }
-      throw classifySheetsApiError(error, {
-        authType,
-        operation: 'read',
-        spreadsheetId: sheetId,
-        sheetName: sheet.title,
-        apiKey,
-      })
+      throw classifyError(error, 'read', sheet.title)
     }
 
     const headers = data.headers.filter((header) => header.trim())

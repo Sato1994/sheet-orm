@@ -25,13 +25,14 @@ export class GoogleSheetsDataSource implements SheetDataSource {
   }
 
   private classifyError(error: unknown, operation: 'load' | 'read', sheetName?: string) {
-    return classifySheetsApiError(error, {
-      authType: this.auth.type === 'apiKey' ? 'apiKey' : 'serviceAccount',
-      operation,
-      spreadsheetId: this.sheetId,
-      sheetName,
-      apiKey: this.auth.type === 'apiKey' ? this.auth.apiKey : undefined,
-    })
+    const base = { operation, spreadsheetId: this.sheetId, sheetName }
+    return this.auth.type === 'apiKey'
+      ? classifySheetsApiError(error, {
+          ...base,
+          authType: 'apiKey',
+          apiKey: this.auth.apiKey,
+        })
+      : classifySheetsApiError(error, { ...base, authType: 'serviceAccount' })
   }
 
   async load(): Promise<void> {
