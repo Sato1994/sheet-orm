@@ -1,19 +1,14 @@
 import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { GoogleSpreadsheet } from 'google-spreadsheet'
-import { createSheetsAuth } from '../../core/auth.js'
-import { SchemaMismatchError, type SheetORMError } from '../../core/errors/index.js'
+import { createSheetsAuth, toGoogleAuth } from '../../core/auth.js'
+import { SchemaMismatchError } from '../../core/errors/index.js'
 import { inferTypeWithNullability } from '../../core/schema/inferrer.js'
 import { parseHeader } from '../../core/schema/parser.js'
 import { classifySheetsApiError } from '../../core/sheets-api-error.js'
 import { readSheetData } from '../../core/sheets.js'
 import { resolveSpreadsheetId } from '../../core/spreadsheet-id.js'
-import type {
-  CellValue,
-  ColumnDefinition,
-  PullOptions,
-  SheetSchema,
-} from '../../core/types/index.js'
+import type { CellValue, ColumnDefinition, SheetSchema } from '../../core/types/index.js'
 import { generateTypeDefinition } from '../generator.js'
 
 /**
@@ -56,33 +51,26 @@ function parseColumnWithInference(header: string, dataValues: CellValue[]): Colu
  * 6. Generate TypeScript type definitions
  * 7. Write to output file
  */
-export async function pull(options: PullOptions): Promise<void> {
+export async function pull(options: {
+  sheetId: string
+  output: string
+  credentials?: string
+  apiKey?: string
+}): Promise<void> {
   const sheetId = resolveSpreadsheetId(options.sheetId)
   const auth = createSheetsAuth(options)
-  const googleAuth = auth.type === 'apiKey' ? { apiKey: auth.apiKey } : auth.client
-  const classifyError = (
-    error: unknown,
-    operation: 'load' | 'read',
-    sheetName?: string
-  ): SheetORMError => {
-    const base = { operation, spreadsheetId: sheetId, sheetName }
-    return auth.type === 'apiKey'
-      ? classifySheetsApiError(error, {
-          ...base,
-          authType: 'apiKey',
-          apiKey: auth.apiKey,
-        })
-      : classifySheetsApiError(error, { ...base, authType: 'serviceAccount' })
-  }
 
   console.log('🔄 Authenticating...')
   console.log('🔗 Connecting to Google Sheets...')
-  const doc = new GoogleSpreadsheet(sheetId, googleAuth)
+  const doc = new GoogleSpreadsheet(sheetId, toGoogleAuth(auth))
 
   try {
     await doc.loadInfo()
   } catch (error) {
-    throw classifyError(error, 'load')
+    throw classifySheetsApiError(error, auth, {
+      operation: 'load',
+      spreadsheetId: sheetId,
+    })
   }
 
   console.log(`📊 Found spreadsheet: ${doc.title}`)
@@ -102,7 +90,11 @@ export async function pull(options: PullOptions): Promise<void> {
         console.log(`    ⚠️  Skipping (${error.message})`)
         continue
       }
-      throw classifyError(error, 'read', sheet.title)
+      throw classifySheetsApiError(error, auth, {
+        operation: 'read',
+        spreadsheetId: sheetId,
+        sheetName: sheet.title,
+      })
     }
 
     const headers = data.headers.filter((header) => header.trim())

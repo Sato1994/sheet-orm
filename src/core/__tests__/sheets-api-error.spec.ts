@@ -1,4 +1,6 @@
+import type { JWT } from 'google-auth-library'
 import { describe, expect, it } from 'vitest'
+import type { SheetsAuth } from '../auth.js'
 import {
   AuthenticationError,
   SheetNotFoundError,
@@ -6,6 +8,12 @@ import {
   SpreadsheetNotFoundError,
 } from '../errors/index.js'
 import { classifySheetsApiError } from '../sheets-api-error.js'
+
+const serviceAccountAuth: SheetsAuth = { type: 'serviceAccount', client: {} as JWT }
+
+function apiKeyAuth(apiKey = 'SECRET'): SheetsAuth {
+  return { type: 'apiKey', apiKey }
+}
 
 function createHttpError(message: string, status?: number): Error {
   const error = new Error(message) as Error & {
@@ -24,8 +32,7 @@ describe('classifySheetsApiError', () => {
     const existing = new SheetNotFoundError('missing')
 
     expect(
-      classifySheetsApiError(existing, {
-        authType: 'serviceAccount',
+      classifySheetsApiError(existing, serviceAccountAuth, {
         operation: 'read',
         spreadsheetId: 'sheet-id',
         sheetName: 'missing',
@@ -34,8 +41,7 @@ describe('classifySheetsApiError', () => {
   })
 
   it('should classify 404 during load as SpreadsheetNotFoundError', () => {
-    const error = classifySheetsApiError(createHttpError('not found', 404), {
-      authType: 'serviceAccount',
+    const error = classifySheetsApiError(createHttpError('not found', 404), serviceAccountAuth, {
       operation: 'load',
       spreadsheetId: 'sheet-id',
     })
@@ -44,39 +50,37 @@ describe('classifySheetsApiError', () => {
   })
 
   it('should classify a not found message during load', () => {
-    const error = classifySheetsApiError(new Error('Spreadsheet not found'), {
-      authType: 'apiKey',
+    const error = classifySheetsApiError(new Error('Spreadsheet not found'), apiKeyAuth(), {
       operation: 'load',
       spreadsheetId: 'sheet-id',
-      apiKey: 'SECRET',
     })
 
     expect(error).toBeInstanceOf(SpreadsheetNotFoundError)
   })
 
   it('should read a numeric status from code when response status is absent', () => {
-    const error = classifySheetsApiError(Object.assign(new Error('forbidden'), { code: 403 }), {
-      authType: 'serviceAccount',
-      operation: 'load',
-      spreadsheetId: 'sheet-id',
-    })
+    const error = classifySheetsApiError(
+      Object.assign(new Error('forbidden'), { code: 403 }),
+      serviceAccountAuth,
+      {
+        operation: 'load',
+        spreadsheetId: 'sheet-id',
+      }
+    )
 
     expect(error).toBeInstanceOf(AuthenticationError)
   })
 
   it('should classify 401 and 403 as AuthenticationError', () => {
     expect(
-      classifySheetsApiError(createHttpError('unauthorized', 401), {
-        authType: 'apiKey',
+      classifySheetsApiError(createHttpError('unauthorized', 401), apiKeyAuth(), {
         operation: 'load',
         spreadsheetId: 'sheet-id',
-        apiKey: 'SECRET',
       })
     ).toBeInstanceOf(AuthenticationError)
 
     expect(
-      classifySheetsApiError(createHttpError('forbidden', 403), {
-        authType: 'serviceAccount',
+      classifySheetsApiError(createHttpError('forbidden', 403), serviceAccountAuth, {
         operation: 'load',
         spreadsheetId: 'sheet-id',
       })
@@ -86,11 +90,10 @@ describe('classifySheetsApiError', () => {
   it('should classify a private sheet message without status as AuthenticationError', () => {
     const error = classifySheetsApiError(
       new Error('Sheet is private. Use authentication or make public.'),
+      apiKeyAuth(),
       {
-        authType: 'apiKey',
         operation: 'load',
         spreadsheetId: 'sheet-id',
-        apiKey: 'SECRET',
       }
     )
 
@@ -104,11 +107,10 @@ describe('classifySheetsApiError', () => {
         'Google API error - [400] API key not valid. Please pass a valid API key.',
         400
       ),
+      apiKeyAuth(),
       {
-        authType: 'apiKey',
         operation: 'load',
         spreadsheetId: 'sheet-id',
-        apiKey: 'SECRET',
       }
     )
 
@@ -117,12 +119,10 @@ describe('classifySheetsApiError', () => {
   })
 
   it('should keep non-API-key 400 errors as SheetsApiError', () => {
-    const error = classifySheetsApiError(createHttpError('Invalid request', 400), {
-      authType: 'apiKey',
+    const error = classifySheetsApiError(createHttpError('Invalid request', 400), apiKeyAuth(), {
       operation: 'read',
       spreadsheetId: 'sheet-id',
       sheetName: 'users',
-      apiKey: 'SECRET',
     })
 
     expect(error).toBeInstanceOf(SheetsApiError)
@@ -131,8 +131,7 @@ describe('classifySheetsApiError', () => {
 
   it('should classify 429 and network errors as SheetsApiError', () => {
     expect(
-      classifySheetsApiError(createHttpError('rate limited', 429), {
-        authType: 'serviceAccount',
+      classifySheetsApiError(createHttpError('rate limited', 429), serviceAccountAuth, {
         operation: 'read',
         spreadsheetId: 'sheet-id',
         sheetName: 'users',
@@ -140,8 +139,7 @@ describe('classifySheetsApiError', () => {
     ).toMatchObject({ name: 'SheetsApiError', status: 429 })
 
     expect(
-      classifySheetsApiError(new Error('network unavailable'), {
-        authType: 'serviceAccount',
+      classifySheetsApiError(new Error('network unavailable'), serviceAccountAuth, {
         operation: 'load',
         spreadsheetId: 'sheet-id',
       })
@@ -154,11 +152,9 @@ describe('classifySheetsApiError', () => {
       `Request failed: GET https://sheets.googleapis.com/v4/spreadsheets/id?key=${apiKey}`,
       403
     )
-    const error = classifySheetsApiError(statusError, {
-      authType: 'apiKey',
+    const error = classifySheetsApiError(statusError, apiKeyAuth(apiKey), {
       operation: 'load',
       spreadsheetId: 'sheet-id',
-      apiKey,
     })
 
     expect(error).toBeInstanceOf(AuthenticationError)
@@ -175,12 +171,10 @@ describe('classifySheetsApiError', () => {
       `Request failed: GET https://sheets.googleapis.com/v4/spreadsheets/id?key=${encodedKey}`,
       429
     )
-    const error = classifySheetsApiError(statusError, {
-      authType: 'apiKey',
+    const error = classifySheetsApiError(statusError, apiKeyAuth(apiKey), {
       operation: 'read',
       spreadsheetId: 'sheet-id',
       sheetName: 'users',
-      apiKey,
     })
 
     expect(error).toBeInstanceOf(SheetsApiError)
@@ -195,12 +189,10 @@ describe('classifySheetsApiError', () => {
       `Request failed: GET https://sheets.googleapis.com/v4/spreadsheets/id?key=${apiKey}`,
       429
     )
-    const error = classifySheetsApiError(statusError, {
-      authType: 'apiKey',
+    const error = classifySheetsApiError(statusError, apiKeyAuth(apiKey), {
       operation: 'read',
       spreadsheetId: 'sheet-id',
       sheetName: 'users',
-      apiKey,
     })
 
     expect(error).toBeInstanceOf(SheetsApiError)

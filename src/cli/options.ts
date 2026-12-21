@@ -1,43 +1,23 @@
-import { AuthenticationError } from '../core/errors/index.js'
-
-export interface ResolvePullAuthOptions {
+/**
+ * Apply CLI precedence and SORM_API_KEY fallback.
+ *
+ * Validation of the resulting values is left to createSheetsAuth.
+ */
+export function resolvePullAuth(options: {
   credentials?: string
   apiKey?: string
   envApiKey?: string
-}
-
-export type PullAuthOptions = { credentials: string } | { apiKey: string }
-
-/**
- * Resolve CLI authentication options into either credentials or an API key.
- *
- * Explicit flags take precedence over SORM_API_KEY. When --credentials is
- * provided, SORM_API_KEY is ignored.
- */
-export function resolvePullAuth(options: ResolvePullAuthOptions): PullAuthOptions {
-  const hasCredentials = options.credentials !== undefined
-  const hasApiKey = options.apiKey !== undefined
-
-  if (hasCredentials && hasApiKey) {
-    throw new AuthenticationError('Provide either --credentials or --api-key, not both')
+}): { credentials?: string; apiKey?: string } {
+  if (options.credentials !== undefined) {
+    return options.apiKey !== undefined
+      ? { credentials: options.credentials, apiKey: options.apiKey }
+      : { credentials: options.credentials }
   }
 
-  if (hasApiKey) {
-    const apiKey = options.apiKey?.trim() ?? ''
-    if (!apiKey) {
-      throw new AuthenticationError('API key must not be empty')
-    }
-    return { apiKey }
+  if (options.apiKey !== undefined) {
+    return { apiKey: options.apiKey }
   }
 
-  if (hasCredentials) {
-    return { credentials: options.credentials as string }
-  }
-
-  const envApiKey = options.envApiKey?.trim() ?? ''
-  if (envApiKey) {
-    return { apiKey: envApiKey }
-  }
-
-  throw new AuthenticationError('Provide either --credentials or --api-key (or set SORM_API_KEY)')
+  const envApiKey = options.envApiKey?.trim()
+  return envApiKey ? { apiKey: envApiKey } : {}
 }

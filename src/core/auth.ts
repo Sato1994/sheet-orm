@@ -98,6 +98,13 @@ export function createAuthClient(
 }
 
 /**
+ * Convert resolved authentication into the shape accepted by google-spreadsheet.
+ */
+export function toGoogleAuth(auth: SheetsAuth): { apiKey: string } | JWT {
+  return auth.type === 'apiKey' ? { apiKey: auth.apiKey } : auth.client
+}
+
+/**
  * Resolve either service account credentials or an API key into a
  * discriminated authentication value.
  *

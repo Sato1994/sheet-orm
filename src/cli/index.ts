@@ -49,15 +49,11 @@ export function createCli() {
             envApiKey: process.env.SORM_API_KEY,
           })
 
-          await pull(
-            'apiKey' in auth
-              ? { sheetId: options.sheetId, output: options.output, apiKey: auth.apiKey }
-              : {
-                  sheetId: options.sheetId,
-                  output: options.output,
-                  credentials: auth.credentials,
-                }
-          )
+          await pull({
+            sheetId: options.sheetId,
+            output: options.output,
+            ...auth,
+          })
         } catch (error) {
           if (error instanceof SheetORMError) {
             console.error(`❌ ${error.name}: ${error.message}`)

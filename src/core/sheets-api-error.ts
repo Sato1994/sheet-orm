@@ -1,3 +1,4 @@
+import type { SheetsAuth } from './auth.js'
 import {
   AuthenticationError,
   SheetORMError,
@@ -5,25 +6,11 @@ import {
   SpreadsheetNotFoundError,
 } from './errors/index.js'
 
-export type SheetsAuthType = 'serviceAccount' | 'apiKey'
-
-export type SheetsOperation = 'load' | 'read'
-
-interface BaseClassifySheetsApiErrorOptions {
-  operation: SheetsOperation
+export interface ClassifySheetsApiErrorContext {
+  operation: 'load' | 'read'
   spreadsheetId: string
   sheetName?: string
 }
-
-export type ClassifySheetsApiErrorOptions =
-  | (BaseClassifySheetsApiErrorOptions & {
-      authType: 'apiKey'
-      apiKey: string
-    })
-  | (BaseClassifySheetsApiErrorOptions & {
-      authType: 'serviceAccount'
-      apiKey?: never
-    })
 
 const API_KEY_ERROR_PATTERN = /api[\s_-]?key|API_KEY_INVALID/i
 const QUERY_KEY_PATTERN = /([?&]key=)[^&\s"'<>)]+/gi
@@ -90,7 +77,7 @@ function buildSanitizedCause(error: unknown, apiKey?: string): Error | undefined
 function isAuthenticationFailure(
   status: number | undefined,
   message: string,
-  authType: SheetsAuthType
+  authType: SheetsAuth['type']
 ): boolean {
   if (message.toLowerCase().includes('sheet is private')) {
     return true
@@ -107,7 +94,7 @@ function isAuthenticationFailure(
   return false
 }
 
-function authenticationMessage(authType: SheetsAuthType): string {
+function authenticationMessage(authType: SheetsAuth['type']): string {
   return authType === 'apiKey'
     ? 'Failed to access spreadsheet. Check your API key and that the sheet is shared with anyone with the link.'
     : 'Failed to access spreadsheet. Check your credentials and sheet permissions.'
@@ -121,7 +108,8 @@ function authenticationMessage(authType: SheetsAuthType): string {
  */
 export function classifySheetsApiError(
   error: unknown,
-  options: ClassifySheetsApiErrorOptions
+  auth: SheetsAuth,
+  context: ClassifySheetsApiErrorContext
 ): SheetORMError {
   if (error instanceof SheetORMError) {
     return error
@@ -129,22 +117,22 @@ export function classifySheetsApiError(
 
   const status = getErrorStatus(error)
   const rawMessage = getErrorMessage(error)
-  const apiKey = options.authType === 'apiKey' ? options.apiKey : undefined
+  const apiKey = auth.type === 'apiKey' ? auth.apiKey : undefined
   const cause = buildSanitizedCause(error, apiKey)
 
   if (
-    options.operation === 'load' &&
+    context.operation === 'load' &&
     (status === 404 || rawMessage.toLowerCase().includes('not found'))
   ) {
-    return new SpreadsheetNotFoundError(options.spreadsheetId)
+    return new SpreadsheetNotFoundError(context.spreadsheetId)
   }
 
-  if (isAuthenticationFailure(status, rawMessage, options.authType)) {
-    return new AuthenticationError(authenticationMessage(options.authType), cause)
+  if (isAuthenticationFailure(status, rawMessage, auth.type)) {
+    return new AuthenticationError(authenticationMessage(auth.type), cause)
   }
 
-  if (options.operation === 'read') {
-    const sheetName = options.sheetName ?? ''
+  if (context.operation === 'read') {
+    const sheetName = context.sheetName ?? ''
     const message =
       status === undefined
         ? `Failed to read sheet "${sheetName}"`
