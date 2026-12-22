@@ -26,6 +26,10 @@ const PUBLISHED_URL_PATTERN = /^\/spreadsheets\/(?:u\/\d+\/)?d\/e(?:\/|$)/
  * @throws InvalidSpreadsheetIdError if the input is empty, malformed, or unsupported
  */
 export function resolveSpreadsheetId(input: string): string {
+  if (typeof input !== 'string') {
+    throw new InvalidSpreadsheetIdError()
+  }
+
   const trimmed = input.trim()
 
   if (!trimmed) {

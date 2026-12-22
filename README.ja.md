@@ -19,7 +19,7 @@ Google Sheets を型安全に扱う、Prisma ライクなクライアントで�
 - `where` / `orderBy` / `limit` / `offset`
 - 公開スプレッドシート向けの APIキー認証（読み取り専用）
 - 非公開スプレッドシート向けのサービスアカウント認証
-- `sorm pull` でスプレッドシート ID と Google Sheets URL の両方を受け付け
+- `sorm pull` と `createClient` でスプレッドシート ID と Google Sheets URL の両方を受け付け
 - 非ASCII・記号・改行を含むヘッダーに対応
 - 設定ファイル不要
 
@@ -120,7 +120,8 @@ const userWithoutEmail = await db.users.findFirst({
 })
 ```
 
-`createClient` の `sheetId` には URL ではなく生のスプレッドシート ID を渡してください。
+`createClient` の `sheetId` には生のスプレッドシート ID または Google Sheets URL を渡せます。
+URL を渡した場合、ID は自動的に抽出されます。
 
 合成データを使った実行可能なサンプルは [examples/basic](./examples/basic/README.md) にあります。
 
@@ -332,12 +333,10 @@ const deleted = await db.users.delete({
 - リレーションと join には対応していません。
 - 日付は `Date` オブジェクトに変換されません。未フォーマット読み取りでは、日付形式のセルが数値シリアルとして返る場合があります。
 - 生成されたマニフェストは現在のシートヘッダーに依存します。ヘッダーが変わった場合は再生成してください。
-- `sorm pull` はスプレッドシート URL を受け付けますが、`createClient` は生のスプレッドシート ID を必要とします。`createClient` の URL 対応は今後のリリースで予定しています。
 
 ## Roadmap
 
 - バッチ書き込み操作（`createMany` / `updateMany` / `deleteMany`）
-- `createClient` でのスプレッドシート URL 対応
 - リレーションと join
 - キャッシュと大量行のパフォーマンス改善
 

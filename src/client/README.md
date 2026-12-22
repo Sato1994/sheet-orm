@@ -41,6 +41,7 @@ import { createClient } from 'sheet-orm'
 import { schema } from './generated/client'
 
 const db = createClient(schema, {
+  // Accepts a raw spreadsheet ID or a Google Sheets URL
   sheetId: process.env.SHEET_ID!,
   credentials: process.env.GOOGLE_APPLICATION_CREDENTIALS!,
 })
@@ -68,6 +69,11 @@ const deleted = await db.users.delete({
   where: { id: 4 },
 })
 ```
+
+`createClient` normalizes and validates `sheetId`, so it accepts either a raw
+spreadsheet ID or a Google Sheets URL. Invalid IDs and unsupported URLs (such as
+published-to-web URLs) throw `InvalidSpreadsheetIdError` before authentication
+runs.
 
 `findFirst` accepts `FindFirstQuery`, which excludes `limit`. `update` and
 `delete` require a non-empty `where` matching exactly one row. Write operations

@@ -19,7 +19,7 @@ A type-safe, Prisma-like client for Google Sheets.
 - `where`, `orderBy`, `limit`, and `offset`
 - API key authentication for publicly shared spreadsheets (read-only)
 - Service account authentication for private spreadsheets
-- Accepts spreadsheet IDs or Google Sheets URLs in `sorm pull`
+- Accepts spreadsheet IDs or Google Sheets URLs in `sorm pull` and `createClient`
 - Supports non-ASCII headers and quoted property names
 - No configuration file required
 
@@ -122,7 +122,8 @@ const userWithoutEmail = await db.users.findFirst({
 })
 ```
 
-`createClient` expects a raw spreadsheet ID in `sheetId`, not a URL.
+`createClient` accepts either a raw spreadsheet ID or a Google Sheets URL in `sheetId`;
+the ID is extracted from the URL automatically.
 
 See [examples/basic](./examples/basic/README.md) for a runnable example with
 synthetic sheet data.
@@ -345,12 +346,10 @@ for a `boolean` column.
 - Relations and joins are not supported.
 - Dates are not converted to `Date` objects. With unformatted reads, date-formatted cells may appear as numeric serial values.
 - A generated manifest depends on the current sheet headers. If headers change, regenerate the schema.
-- `sorm pull` accepts a spreadsheet URL, but `createClient` requires a raw spreadsheet ID. URL support for `createClient` is planned for a future release.
 
 ## Roadmap
 
 - Batch write operations (`createMany`, `updateMany`, `deleteMany`)
-- Accept spreadsheet URLs in `createClient`
 - Relations and joins
 - Caching and large-sheet performance improvements
 
