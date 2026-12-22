@@ -146,6 +146,47 @@ describe('classifySheetsApiError', () => {
     ).toMatchObject({ name: 'SheetsApiError', status: undefined })
   })
 
+  it('should classify write 403 errors with edit access guidance', () => {
+    const error = classifySheetsApiError(createHttpError('forbidden', 403), serviceAccountAuth, {
+      operation: 'write',
+      spreadsheetId: 'sheet-id',
+      sheetName: 'users',
+    })
+
+    expect(error).toBeInstanceOf(AuthenticationError)
+    expect(error.message).toBe(
+      'Failed to write to spreadsheet. Check that the service account has edit access.'
+    )
+  })
+
+  it('should classify write API failures as SheetsApiError with the sheet name', () => {
+    const withStatus = classifySheetsApiError(
+      createHttpError('rate limited', 429),
+      serviceAccountAuth,
+      {
+        operation: 'write',
+        spreadsheetId: 'sheet-id',
+        sheetName: 'users',
+      }
+    )
+    const withoutStatus = classifySheetsApiError(
+      new Error('network unavailable'),
+      serviceAccountAuth,
+      {
+        operation: 'write',
+        spreadsheetId: 'sheet-id',
+        sheetName: 'users',
+      }
+    )
+
+    expect(withStatus).toBeInstanceOf(SheetsApiError)
+    expect(withStatus.message).toBe('Failed to write sheet "users" (status 429)')
+    expect(withStatus).toMatchObject({ status: 429 })
+    expect(withoutStatus).toBeInstanceOf(SheetsApiError)
+    expect(withoutStatus.message).toBe('Failed to write sheet "users"')
+    expect(withoutStatus).toMatchObject({ status: undefined })
+  })
+
   it('should not leak API keys from messages or causes', () => {
     const apiKey = 'SECRET_API_KEY_123'
     const statusError = createHttpError(

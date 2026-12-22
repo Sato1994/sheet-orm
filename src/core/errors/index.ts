@@ -129,6 +129,57 @@ export class SheetsApiError extends SheetORMError {
 }
 
 /**
+ * Error thrown when write input data is invalid
+ */
+export class InvalidWriteError extends SheetORMError {
+  constructor(
+    message: string,
+    public readonly field?: string,
+    public readonly sheetName?: string
+  ) {
+    super(message)
+    this.name = 'InvalidWriteError'
+  }
+}
+
+/**
+ * Error thrown when update or delete cannot find a matching row
+ */
+export class RowNotFoundError extends SheetORMError {
+  constructor(public readonly sheetName: string) {
+    super(`No row matched in sheet "${sheetName}"`)
+    this.name = 'RowNotFoundError'
+  }
+}
+
+/**
+ * Error thrown when update or delete matches more than one row
+ */
+export class MultipleRowsMatchedError extends SheetORMError {
+  constructor(
+    public readonly sheetName: string,
+    public readonly matchCount: number
+  ) {
+    super(
+      `Multiple rows matched in sheet "${sheetName}" (${matchCount} matches); update and delete require exactly one matching row`
+    )
+    this.name = 'MultipleRowsMatchedError'
+  }
+}
+
+/**
+ * Error thrown when write operations are attempted with API key authentication
+ */
+export class WriteNotSupportedError extends SheetORMError {
+  constructor() {
+    super(
+      'Write operations require service account credentials with edit access; API key authentication is read-only'
+    )
+    this.name = 'WriteNotSupportedError'
+  }
+}
+
+/**
  * Error thrown when a cell value cannot be converted to its schema type
  */
 export class CellConversionError extends SheetORMError {

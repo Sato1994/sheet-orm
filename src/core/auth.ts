@@ -5,9 +5,14 @@ import { AuthenticationError, CredentialsError } from './errors/index.js'
 import type { ServiceAccountCredentials } from './types/index.js'
 
 /**
- * Read-only scope used by the CLI and the runtime client
+ * Read-only scope used by the CLI and as the default for createSheetsAuth
  */
 export const READONLY_SCOPES = ['https://www.googleapis.com/auth/spreadsheets.readonly'] as const
+
+/**
+ * Read/write scope used by the runtime client so it can perform write operations
+ */
+export const WRITE_SCOPES = ['https://www.googleapis.com/auth/spreadsheets'] as const
 
 /**
  * Resolved authentication for Google Sheets access
@@ -22,6 +27,14 @@ export type SheetsAuth =
 export interface SheetsAuthOptions {
   credentials?: string | ServiceAccountCredentials
   apiKey?: string
+}
+
+/**
+ * Additional options for resolving authentication
+ */
+export interface CreateSheetsAuthOptions {
+  /** OAuth scopes requested for service account authentication */
+  scopes?: readonly string[]
 }
 
 /**
@@ -113,7 +126,10 @@ export function toGoogleAuth(auth: SheetsAuth): { apiKey: string } | JWT {
  * @throws AuthenticationError if neither or both are provided, or the API key is empty
  * @throws CredentialsError if the credentials are invalid
  */
-export function createSheetsAuth(options: SheetsAuthOptions): SheetsAuth {
+export function createSheetsAuth(
+  options: SheetsAuthOptions,
+  resolveOptions: CreateSheetsAuthOptions = {}
+): SheetsAuth {
   const hasCredentials = options.credentials !== undefined
   const hasApiKey = options.apiKey !== undefined
 
@@ -140,6 +156,9 @@ export function createSheetsAuth(options: SheetsAuthOptions): SheetsAuth {
 
   return {
     type: 'serviceAccount',
-    client: createAuthClient(loadCredentials(credentials as string | ServiceAccountCredentials)),
+    client: createAuthClient(
+      loadCredentials(credentials as string | ServiceAccountCredentials),
+      resolveOptions.scopes ?? READONLY_SCOPES
+    ),
   }
 }

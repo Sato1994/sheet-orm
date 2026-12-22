@@ -7,7 +7,7 @@ import {
 } from './errors/index.js'
 
 export interface ClassifySheetsApiErrorContext {
-  operation: 'load' | 'read'
+  operation: 'load' | 'read' | 'write'
   spreadsheetId: string
   sheetName?: string
 }
@@ -94,7 +94,16 @@ function isAuthenticationFailure(
   return false
 }
 
-function authenticationMessage(authType: SheetsAuth['type']): string {
+function authenticationMessage(
+  authType: SheetsAuth['type'],
+  operation: ClassifySheetsApiErrorContext['operation']
+): string {
+  if (operation === 'write') {
+    return authType === 'apiKey'
+      ? 'Write operations require service account credentials; API key authentication is read-only.'
+      : 'Failed to write to spreadsheet. Check that the service account has edit access.'
+  }
+
   return authType === 'apiKey'
     ? 'Failed to access spreadsheet. Check your API key and that the sheet is shared with anyone with the link.'
     : 'Failed to access spreadsheet. Check your credentials and sheet permissions.'
@@ -128,15 +137,16 @@ export function classifySheetsApiError(
   }
 
   if (isAuthenticationFailure(status, rawMessage, auth.type)) {
-    return new AuthenticationError(authenticationMessage(auth.type), cause)
+    return new AuthenticationError(authenticationMessage(auth.type, context.operation), cause)
   }
 
-  if (context.operation === 'read') {
+  if (context.operation === 'read' || context.operation === 'write') {
     const sheetName = context.sheetName ?? ''
+    const action = context.operation === 'read' ? 'read' : 'write'
     const message =
       status === undefined
-        ? `Failed to read sheet "${sheetName}"`
-        : `Failed to read sheet "${sheetName}" (status ${status})`
+        ? `Failed to ${action} sheet "${sheetName}"`
+        : `Failed to ${action} sheet "${sheetName}" (status ${status})`
     return new SheetsApiError(message, status, cause)
   }
 
