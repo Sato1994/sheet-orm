@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - API key authentication for publicly shared spreadsheets via `createClient({ apiKey })`, `sorm pull --api-key`, and the `SORM_API_KEY` environment variable.
 - `sorm pull --sheet-id` now accepts Google Sheets URLs in addition to raw spreadsheet IDs.
+- `createClient` now accepts Google Sheets URLs in addition to raw spreadsheet IDs for `sheetId`.
 - `InvalidSpreadsheetIdError` for invalid spreadsheet IDs and unsupported URLs.
 - Runnable API key example in `examples/basic` and Japanese documentation in `README.ja.md`.
 - Single-row write operations `create`, `update`, and `delete` on `SheetClient`, with typed `CreateInput` / `UpdateInput` and argument types.
@@ -23,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sorm pull` now fails on authentication, API, and network errors instead of skipping affected sheets. Empty sheets and sheets without headers are still skipped.
 - Authentication errors now provide guidance specific to API key or service account authentication.
 - `sorm pull` now uses `SORM_API_KEY` when neither `--credentials` nor `--api-key` is provided.
+- `createClient` now resolves `sheetId` from a Google Sheets URL and validates the ID before authentication. Invalid IDs and URLs throw `InvalidSpreadsheetIdError`.
 - `createClient` service account clients now request the write scope (`https://www.googleapis.com/auth/spreadsheets`). `sorm pull` keeps the read-only scope.
 - `SheetClient` now includes `create`, `update`, and `delete`.
 
