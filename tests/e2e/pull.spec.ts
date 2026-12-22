@@ -5,7 +5,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 // Mock google-auth-library before importing anything that uses it
 vi.mock('google-auth-library', () => {
   return {
-    JWT: class MockJWT {},
+    JWT: class MockJWT {
+      constructor(public readonly options: { scopes?: string[] }) {}
+    },
   }
 })
 
@@ -98,6 +100,7 @@ vi.mock('google-spreadsheet', () => {
 // Import after mocks are set up
 import { JWT } from 'google-auth-library'
 import { pull } from '../../src/cli/commands/pull.js'
+import { READONLY_SCOPES } from '../../src/core/auth.js'
 import {
   AuthenticationError,
   CredentialsError,
@@ -166,6 +169,9 @@ describe('sorm pull E2E', () => {
     expect(state.constructorCalls).toHaveLength(1)
     expect(state.constructorCalls[0].spreadsheetId).toBe('test-spreadsheet-id')
     expect(state.constructorCalls[0].auth).toBeInstanceOf(JWT)
+    expect(
+      (state.constructorCalls[0].auth as { options?: { scopes?: string[] } }).options?.scopes
+    ).toEqual([...READONLY_SCOPES])
 
     // Verify output file was created
     const outputPath = path.join(testOutputDir, 'client.ts')

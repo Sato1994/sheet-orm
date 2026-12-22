@@ -1,9 +1,17 @@
 export { createClient, createClientInternal } from './client.js'
-export type { SheetData, SheetDataSource } from './gateway.js'
+export type {
+  CellUpdate,
+  SheetData,
+  SheetDataSource,
+  WriteCellValue,
+} from './gateway.js'
 export type {
   ClientOptions,
   ColumnManifest,
   ColumnValue,
+  CreateArgs,
+  CreateInput,
+  DeleteArgs,
   FindFirstQuery,
   FindManyQuery,
   OrderBy,
@@ -14,6 +22,8 @@ export type {
   SheetManifest,
   SheetORMClient,
   TypedSchemaManifest,
+  UpdateArgs,
+  UpdateInput,
   Where,
   WhereValue,
 } from './types.js'

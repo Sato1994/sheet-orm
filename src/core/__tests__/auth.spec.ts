@@ -3,7 +3,13 @@ import * as os from 'node:os'
 import * as path from 'node:path'
 import { JWT } from 'google-auth-library'
 import { afterEach, describe, expect, it } from 'vitest'
-import { READONLY_SCOPES, createAuthClient, createSheetsAuth, loadCredentials } from '../auth.js'
+import {
+  READONLY_SCOPES,
+  WRITE_SCOPES,
+  createAuthClient,
+  createSheetsAuth,
+  loadCredentials,
+} from '../auth.js'
 import { AuthenticationError, CredentialsError } from '../errors/index.js'
 
 const tempDirs: string[] = []
@@ -100,6 +106,32 @@ describe('createSheetsAuth', () => {
     if (auth.type === 'serviceAccount') {
       expect(auth.client).toBeInstanceOf(JWT)
     }
+  })
+
+  it('should use read-only scopes by default', () => {
+    const auth = createSheetsAuth({ credentials })
+
+    expect(auth.type).toBe('serviceAccount')
+    if (auth.type === 'serviceAccount') {
+      expect(auth.client.scopes).toEqual([...READONLY_SCOPES])
+    }
+  })
+
+  it('should use the requested scopes for service account authentication', () => {
+    const auth = createSheetsAuth({ credentials }, { scopes: WRITE_SCOPES })
+
+    expect(auth.type).toBe('serviceAccount')
+    if (auth.type === 'serviceAccount') {
+      expect(auth.client).toBeInstanceOf(JWT)
+      expect(auth.client.scopes).toEqual([...WRITE_SCOPES])
+    }
+  })
+
+  it('should not require scopes for API key authentication', () => {
+    expect(createSheetsAuth({ apiKey: 'test-api-key' }, { scopes: WRITE_SCOPES })).toEqual({
+      type: 'apiKey',
+      apiKey: 'test-api-key',
+    })
   })
 
   it('should load service account credentials from a file', () => {

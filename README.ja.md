@@ -9,14 +9,15 @@
 
 Google Sheets を型安全に扱う、Prisma ライクなクライアントです。
 
-> **Status: early development.** 読み取り専用のクエリ API を実装済みです。書き込み操作は今後のリリースで対応予定です。
+> **Status: early development.** この README は `main` ブランチの内容です。APIキー認証と書き込み操作（0.2.0 で予定）を含みますが、最新の npm リリースは 0.1.0（読み取り専用）のため、これらの機能は npm からはまだ利用できない場合があります。
 
 ## 特徴
 
 - スプレッドシートから TypeScript の型と実行時スキーマメタデータを生成
 - 型安全な `findMany` / `findFirst`
+- 型安全な単一行の `create` / `update` / `delete`（0.2.0 で予定、`main` では利用可能）
 - `where` / `orderBy` / `limit` / `offset`
-- 公開スプレッドシート向けの APIキー認証
+- 公開スプレッドシート向けの APIキー認証（読み取り専用）
 - 非公開スプレッドシート向けのサービスアカウント認証
 - `sorm pull` でスプレッドシート ID と Google Sheets URL の両方を受け付け
 - 非ASCII・記号・改行を含むヘッダーに対応
@@ -27,8 +28,8 @@ Google Sheets を型安全に扱う、Prisma ライクなクライアントで�
 - Node.js 22 以上
 - Google Cloud プロジェクトで Google Sheets API を有効化
 - 以下のいずれか:
-  - 「リンクを知っている全員」を **閲覧者** として共有したスプレッドシートと Google APIキー
-  - スプレッドシートへアクセスできるサービスアカウント
+  - 「リンクを知っている全員」を **閲覧者** として共有したスプレッドシートと Google APIキー（読み取り専用）
+  - スプレッドシートへアクセスできるサービスアカウント（書き込みには **編集者** 権限が必要）
 
 ## インストール
 
@@ -127,8 +128,8 @@ const userWithoutEmail = await db.users.findFirst({
 
 | 方法 | スプレッドシートの共有設定 | 準備 | 備考 |
 |------|----------------------------|------|------|
-| APIキー | リンクを知っている全員（閲覧者） | Google APIキー | 公開シートのみ。読み取り専用 |
-| サービスアカウント | サービスアカウントのメールアドレスへ共有（閲覧者） | サービスアカウントの JSONキー | 非公開シートに対応 |
+| APIキー | リンクを知っている全員（閲覧者） | Google APIキー | 公開シートのみ。読み取り専用（書き込みは `WriteNotSupportedError`） |
+| サービスアカウント | サービスアカウントのメールアドレスへ共有（読み取りは閲覧者、書き込みは編集者） | サービスアカウントの JSONキー | 非公開シートに対応 |
 
 ## サービスアカウント認証
 
@@ -138,7 +139,7 @@ const userWithoutEmail = await db.users.findFirst({
 2. Google Sheets API を有効化します。
 3. サービスアカウントを作成し、JSONキーをダウンロードします。
 4. JSONファイルの `client_email` を控えます。
-5. スプレッドシートをそのメールアドレスに **閲覧者** として共有します。
+5. スプレッドシートは読み取り専用なら **閲覧者**、書き込みが必要なら **編集者** としてそのメールアドレスに共有します。
 6. JSONファイルはリポジトリ外に保管します。
 
 ```bash
@@ -166,6 +167,11 @@ const db = createClient(schema, {
   credentials: process.env.GOOGLE_APPLICATION_CREDENTIALS!,
 })
 ```
+
+`createClient` が作るサービスアカウントのクライアントは write scope
+（`https://www.googleapis.com/auth/spreadsheets`）を要求します。実際に書き込むには
+スプレッドシート側でサービスアカウントに **編集者** 権限が必要です。**閲覧者** として
+共有した場合は読み取りのみ可能です。`sorm pull` は読み取り専用スコープを使います。
 
 ローカルのチェックアウトから実行する場合は、`pnpm exec sorm` の代わりに `pnpm exec tsx bin/sorm.ts` を使ってください。
 
@@ -245,6 +251,50 @@ const users = await db.users.findMany({
 - 文字列のソートはコードユニット順です。
 - `findFirst` は `limit` 以外の同じオプションを受け付けます。
 
+## データを書き込む
+
+書き込み操作は `main` で利用可能で、0.2.0 で公開予定です（npm にはまだ公開されていません）。
+サービスアカウントに **編集者** 権限が必要です。APIキー認証は読み取り専用であり、
+書き込み時は `WriteNotSupportedError` を投げます。
+
+```ts
+const created = await db.users.create({
+  data: { id: 4, name: 'Dave', active: true },
+})
+
+const updated = await db.users.update({
+  where: { id: 4 },
+  data: { email: 'dave@example.com', active: false },
+})
+
+const deleted = await db.users.delete({
+  where: { id: 4 },
+})
+```
+
+- `create` は行を末尾に追加し、作成した行を返します。非 null 許容カラムは必須です。
+  null 許容カラムは省略可能で、省略時は `null` になります。
+- `update` は `data` に指定したフィールドだけを更新し、更新後の行全体を返します。
+- `delete` は一致する行を削除し、削除前の行を返します。
+- `update` / `delete` には、ちょうど1行に一致する非空の `where` が必須です。
+  0件の場合は `RowNotFoundError`、複数件の場合は `MultipleRowsMatchedError` を投げます。
+- `where` はクエリと同じ演算子を使えます。1行を確実に特定するため、`id` のような
+  一意なカラムをシートに用意してください。
+- 単一行の操作のみ対応しています。バッチ操作（`createMany` / `updateMany` / `deleteMany`）は
+  今後のリリースで対応予定です。
+- 書き込みは `RAW` で行うため、文字列はそのまま保存され、数式（`=` で始まる文字列）は
+  評価されません。
+- `null` は空セルとして書き込まれます。null 許容 `string` カラムは `''` も受け付けますが、
+  null 許容の `number` / `boolean` カラムは `null` のみ受け付けます。null 許容カラムでは
+  `null` や空セルは読み取り時に `null` になります。空白のみの文字列も空セルとして扱われます
+  （null 許容カラムでは `null`、非 null `string` では `''`）。
+- トランザクションやロックはありません。Google Sheets にはトランザクションがないため、
+  同時編集は last-write-wins になります。`update` は指定したセルだけを更新し、`delete` は
+  一致した行を位置ベースで削除します。
+- 行番号や安定した行識別子は公開されません。行は操作実行時の `where` で特定します。
+
+サービスアカウントを使った実行可能な書き込み例は [examples/write](./examples/write/README.md) にあります。
+
 ## 値の変換
 
 値は `UNFORMATTED_VALUE` で読み取るため、表示形式（桁区切り・通貨記号・パーセントなど）は変換に影響しません。
@@ -255,19 +305,38 @@ const users = await db.users.findMany({
 | `number` | `null` | `CellConversionError` | ネイティブ数値または数値文字列。`NaN` と `Infinity` は拒否 |
 | `boolean` | `null` | `CellConversionError` | ネイティブ真偽値または `true` / `false` 文字列（大文字小文字無視） |
 
+### 値の書き込み
+
+書き込み入力は実行時に厳密に検証され、暗黙変換は行いません。たとえば `number` カラムに
+文字列 `"123"` を渡したり、`boolean` カラムに `"true"` を渡したりするとエラーになります。
+
+| 入力 | 書き込まれる値 |
+|------|----------------|
+| `string` | 文字列として保存（空白のみでない文字列は前後の空白を保持） |
+| 有限の `number` | 数値として保存 |
+| `boolean` | 真偽値として保存 |
+| `null`（null許容） | 空セル（`''`）。読み取り時は `null` |
+| `''` または空白のみの `string` | 空セル（`''`）。読み取り時は null許容カラムなら `null`、非null `string` なら `''` |
+
 ## 制限事項
 
-- クライアントは読み取り専用です。`create` / `update` / `delete` は未実装です。
-- APIキー認証は「リンクを知っている全員」に共有されたスプレッドシートのみ読み取れます。
+- 書き込み操作は1行ずつが対象です。`createMany` / `updateMany` / `deleteMany` は未実装です。
+- `update` / `delete` には、ちょうど1行に一致する非空の `where` が必要です。複数行に
+  一致する条件は `MultipleRowsMatchedError` になります。
+- APIキー認証は読み取り専用です。書き込みにはサービスアカウント認証とスプレッドシートの
+  **編集者** 権限が必要です。
+- トランザクション、ロック、楽観的排他制御はありません。同時編集は last-write-wins になります。
+- 行はシート上の位置で識別され、行番号は公開されません。`update` ですべてのセルを空にした行は
+  シートに残りますが、クエリ結果には現れなくなります。
 - 各クエリはシートの全行を読み込み、メモリ上でフィルタ・ソートします。
-- リレーション、join、トランザクションには対応していません。
+- リレーションと join には対応していません。
 - 日付は `Date` オブジェクトに変換されません。未フォーマット読み取りでは、日付形式のセルが数値シリアルとして返る場合があります。
 - 生成されたマニフェストは現在のシートヘッダーに依存します。ヘッダーが変わった場合は再生成してください。
 - `sorm pull` はスプレッドシート URL を受け付けますが、`createClient` は生のスプレッドシート ID を必要とします。`createClient` の URL 対応は今後のリリースで予定しています。
 
 ## Roadmap
 
-- 書き込み操作（`create` / `update` / `delete`）
+- バッチ書き込み操作（`createMany` / `updateMany` / `deleteMany`）
 - `createClient` でのスプレッドシート URL 対応
 - リレーションと join
 - キャッシュと大量行のパフォーマンス改善
@@ -276,6 +345,12 @@ const users = await db.users.findMany({
 
 - **APIキーで「Sheet is private」や権限エラーになる**: スプレッドシートを
   **リンクを知っている全員** が **閲覧者** になるよう共有してください。
+- **`WriteNotSupportedError` になる**: APIキー認証は読み取り専用です。サービスアカウント認証を使い、
+  スプレッドシートをサービスアカウントへ **編集者** として共有してください。
+- **書き込み時に権限エラーになる**: スプレッドシートがサービスアカウントに
+  **編集者** として共有されているか確認してください（**閲覧者** では書き込めません）。
+- **`RowNotFoundError` / `MultipleRowsMatchedError` になる**: `update` / `delete` は
+  `where` がちょうど1行に一致する必要があります。`id` のような一意なカラムを使ってください。
 - **APIキーエラーになる**: キーが有効で Google Sheets API に制限されているか確認してください。
   HTTP リファラ制限は CLI・サーバーからのリクエストでは動作しません。IP 制限を設定するか、
   アプリケーション制限を未設定にしてください。

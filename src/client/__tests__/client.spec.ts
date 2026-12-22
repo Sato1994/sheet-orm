@@ -33,6 +33,10 @@ function createUsersDataSource(): SheetDataSource {
     async load() {
       // no-op for tests
     },
+    assertWritable() {},
+    async appendRow() {},
+    async updateCells() {},
+    async deleteRow() {},
     async getSheet() {
       return {
         headers,
@@ -66,6 +70,10 @@ function createDataSource(sheets: Record<string, SheetData>): SheetDataSource {
     async load() {
       // no-op for tests
     },
+    assertWritable() {},
+    async appendRow() {},
+    async updateCells() {},
+    async deleteRow() {},
     async getSheet(sheetName: string) {
       const sheet = sheets[sheetName]
       if (!sheet) {
@@ -129,7 +137,14 @@ describe('createClientInternal', () => {
   it('should call load before reading a sheet', async () => {
     const load = vi.fn(async () => {})
     const getSheet = vi.fn(async () => ({ headers, rows: [] }))
-    const db = createClientInternal(schema, { load, getSheet })
+    const db = createClientInternal(schema, {
+      load,
+      getSheet,
+      assertWritable() {},
+      async appendRow() {},
+      async updateCells() {},
+      async deleteRow() {},
+    })
 
     await db.users.findMany()
 
@@ -149,7 +164,14 @@ describe('createClientInternal', () => {
         }),
       ],
     }))
-    const db = createClientInternal(schema, { load: vi.fn(async () => {}), getSheet })
+    const db = createClientInternal(schema, {
+      load: vi.fn(async () => {}),
+      getSheet,
+      assertWritable() {},
+      async appendRow() {},
+      async updateCells() {},
+      async deleteRow() {},
+    })
 
     await expect(db.users.findMany({ limit: 0 })).resolves.toEqual([])
     expect(getSheet).not.toHaveBeenCalled()

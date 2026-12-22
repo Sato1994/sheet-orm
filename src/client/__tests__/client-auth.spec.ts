@@ -1,10 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { AuthenticationError, CredentialsError } from '../../core/errors/index.js'
+import { WRITE_SCOPES } from '../../core/auth.js'
+import {
+  AuthenticationError,
+  CredentialsError,
+  WriteNotSupportedError,
+} from '../../core/errors/index.js'
 import type { SchemaManifest } from '../types.js'
 
 const state = vi.hoisted(() => ({
   constructorSheetId: undefined as string | undefined,
   constructorAuth: undefined as unknown,
+  loadInfo: vi.fn(),
 }))
 
 vi.mock('google-spreadsheet', () => {
@@ -13,6 +19,10 @@ vi.mock('google-spreadsheet', () => {
       constructor(spreadsheetId: string, auth: unknown) {
         state.constructorSheetId = spreadsheetId
         state.constructorAuth = auth
+      }
+
+      loadInfo() {
+        return state.loadInfo()
       }
     },
   }
@@ -32,6 +42,8 @@ const schema = {
 beforeEach(() => {
   state.constructorSheetId = undefined
   state.constructorAuth = undefined
+  state.loadInfo.mockReset()
+  state.loadInfo.mockResolvedValue(undefined)
 })
 
 describe('createClient authentication', () => {
@@ -54,6 +66,18 @@ describe('createClient authentication', () => {
     expect(state.constructorSheetId).toBe('sheet-id')
     expect(state.constructorAuth).toBeDefined()
     expect(state.constructorAuth).not.toEqual({ apiKey: expect.anything() })
+    expect((state.constructorAuth as { scopes?: string[] }).scopes).toEqual([...WRITE_SCOPES])
+  })
+
+  it('should reject write operations with an API key before loading the spreadsheet', async () => {
+    const db = createClient(schema, { sheetId: 'sheet-id', apiKey: 'test-api-key' })
+
+    await expect(db.users.create({ data: { id: 1 } })).rejects.toThrow(WriteNotSupportedError)
+    await expect(db.users.update({ where: { id: 1 }, data: { id: 2 } })).rejects.toThrow(
+      WriteNotSupportedError
+    )
+    await expect(db.users.delete({ where: { id: 1 } })).rejects.toThrow(WriteNotSupportedError)
+    expect(state.loadInfo).not.toHaveBeenCalled()
   })
 
   it('should reject both credentials and apiKey at runtime', () => {

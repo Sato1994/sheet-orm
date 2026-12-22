@@ -4,28 +4,35 @@ Runtime library used by applications to query Google Sheets.
 
 ## Responsibility
 
-- Provide a Prisma-like read-only query API (`findMany`, `findFirst`)
-- Build and execute queries against Google Sheets
+- Provide a Prisma-like query API (`findMany`, `findFirst`)
+- Provide single-row write operations (`create`, `update`, `delete`)
+- Build and execute queries and writes against Google Sheets
 - Support service account and API key authentication
 - Read unformatted cell values with `UNFORMATTED_VALUE`
 - Convert raw cell values into typed values
+- Validate and serialize typed write input
 - Manage Google Sheets API connections
 
-API key authentication is intended for publicly shared spreadsheets. Write
-operations (`create`, `update`, `delete`) are planned for a later phase.
+API key authentication is intended for publicly shared spreadsheets and is
+read-only. Write operations require service account credentials with the write
+scope (`https://www.googleapis.com/auth/spreadsheets`) and Editor access to the
+spreadsheet. API key clients throw `WriteNotSupportedError` for write calls.
 
 ## Structure
 
 - `client.ts` - `createClient` and the internal client implementation
-- `types.ts` - Schema manifest, client, and query types
-- `gateway.ts` - `SheetDataSource` abstraction
+- `types.ts` - Schema manifest, client, query, and write input types
+- `gateway.ts` - `SheetDataSource` abstraction, including write methods
 - `google-sheets.ts` - Google Sheets data source
-- `converter.ts` - Cell value conversion
+- `converter.ts` - Cell value conversion for reads
 - `query.ts` - `where`, `orderBy`, `limit`, and `offset`
+- `write.ts` - Write input validation, normalization, serialization, and cell mapping
 - `operations/` - Reserved for future operation modules
 
 Rows are fetched through `core/sheets.ts`, which requests `UNFORMATTED_VALUE`
-so display formatting does not affect number or boolean conversion.
+so display formatting does not affect number or boolean conversion. Writes use
+`valueInputOption: 'RAW'`, so strings are stored literally and formulas are not
+evaluated.
 
 ## Usage Example
 
@@ -47,9 +54,24 @@ const users = await db.users.findMany({
 const first = await db.users.findFirst({
   where: { email: null },
 })
+
+const created = await db.users.create({
+  data: { id: 4, name: 'Dave', active: true },
+})
+
+const updated = await db.users.update({
+  where: { id: 4 },
+  data: { email: 'dave@example.com' },
+})
+
+const deleted = await db.users.delete({
+  where: { id: 4 },
+})
 ```
 
-`findFirst` accepts `FindFirstQuery`, which excludes `limit`.
+`findFirst` accepts `FindFirstQuery`, which excludes `limit`. `update` and
+`delete` require a non-empty `where` matching exactly one row. Write operations
+have no transactions or locks and follow last-write-wins semantics.
 
 ## Dependencies
 

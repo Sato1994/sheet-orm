@@ -10,7 +10,14 @@ export type {
 } from './types/index.js'
 
 // Authentication
-export { READONLY_SCOPES, createAuthClient, createSheetsAuth, loadCredentials } from './auth.js'
+export {
+  READONLY_SCOPES,
+  WRITE_SCOPES,
+  createAuthClient,
+  createSheetsAuth,
+  loadCredentials,
+} from './auth.js'
+export type { CreateSheetsAuthOptions, SheetsAuth, SheetsAuthOptions } from './auth.js'
 
 // Sheet value reading
 export { readSheetData } from './sheets.js'
@@ -34,9 +41,13 @@ export {
   CredentialsError,
   InvalidQueryError,
   InvalidSpreadsheetIdError,
+  InvalidWriteError,
+  MultipleRowsMatchedError,
+  RowNotFoundError,
   SchemaMismatchError,
   SchemaParseError,
   SheetsApiError,
   SpreadsheetNotFoundError,
   SheetNotFoundError,
+  WriteNotSupportedError,
 } from './errors/index.js'
