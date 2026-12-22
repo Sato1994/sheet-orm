@@ -4,7 +4,8 @@ Thanks for your interest in improving SheetORM.
 
 ## Scope
 
-SheetORM is currently a read-only client. Write operations, relations, and transactions are planned for later releases. Please open an issue before starting a large change so the design can be discussed first.
+SheetORM supports read queries and single-row writes (`create`, `update`, `delete`).
+Batch writes, relations, and transactions are planned for later releases. Please open an issue before starting a large change so the design can be discussed first.
 
 ## Requirements
 
@@ -44,8 +45,8 @@ The automated test suite mocks Google Sheets, so no credentials are required.
 For manual end-to-end testing:
 
 1. Create a service account or API key with the Google Sheets API enabled.
-2. For a service account, share a test spreadsheet with the service account as a **Viewer**.
-   For an API key, share a spreadsheet with **Anyone with the link** as **Viewer**.
+2. For a service account, share a test spreadsheet with the service account as a **Viewer** for reads or **Editor** for writes.
+   For an API key, share a spreadsheet with **Anyone with the link** as **Viewer** (reads only).
 3. Keep the service account JSON key and API key outside this repository.
 4. Do not commit generated output, real sheet data, or credentials.
 

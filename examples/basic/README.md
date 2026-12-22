@@ -1,7 +1,9 @@
 # Basic example (API key + public sheet)
 
 This example reads a publicly shared spreadsheet with an API key. It uses a
-hand-written schema that matches what `sorm pull` generates.
+hand-written schema that matches what `sorm pull` generates. API key
+authentication is read-only; see [examples/write](../write/README.md) for write
+operations with a service account.
 
 ## 1. Create a synthetic spreadsheet
 
