@@ -129,12 +129,57 @@ export interface FindManyQuery<Row> {
  */
 export type FindFirstQuery<Row> = Omit<FindManyQuery<Row>, 'limit'>
 
+type NullableKeys<Row> = {
+  [K in keyof Row]: null extends Row[K] ? K : never
+}[keyof Row]
+
+type RequiredKeys<Row> = Exclude<keyof Row, NullableKeys<Row>>
+
+/**
+ * Input for create. Non-nullable fields are required and nullable fields are optional.
+ */
+export type CreateInput<Row> = {
+  [K in RequiredKeys<Row>]: Row[K]
+} & {
+  [K in NullableKeys<Row>]?: Row[K] | null
+}
+
+/**
+ * Input for update. Any subset of fields may be provided.
+ */
+export type UpdateInput<Row> = Partial<Row>
+
+/**
+ * Arguments for create
+ */
+export interface CreateArgs<Row> {
+  data: CreateInput<Row>
+}
+
+/**
+ * Arguments for update
+ */
+export interface UpdateArgs<Row> {
+  where: Where<Row>
+  data: UpdateInput<Row>
+}
+
+/**
+ * Arguments for delete
+ */
+export interface DeleteArgs<Row> {
+  where: Where<Row>
+}
+
 /**
  * Query API for a single sheet
  */
 export interface SheetClient<Row> {
   findMany(query?: FindManyQuery<Row>): Promise<Row[]>
   findFirst(query?: FindFirstQuery<Row>): Promise<Row | null>
+  create(args: CreateArgs<Row>): Promise<Row>
+  update(args: UpdateArgs<Row>): Promise<Row>
+  delete(args: DeleteArgs<Row>): Promise<Row>
 }
 
 /**

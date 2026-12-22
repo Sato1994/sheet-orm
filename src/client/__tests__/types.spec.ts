@@ -2,7 +2,13 @@ import { describe, expect, expectTypeOf, it } from 'vitest'
 import type { PullOptions } from '../../core/types/index.js'
 import { createClientInternal } from '../client.js'
 import type { SheetDataSource } from '../gateway.js'
-import type { ClientOptions, SchemaManifest, TypedSchemaManifest } from '../types.js'
+import type {
+  ClientOptions,
+  CreateInput,
+  SchemaManifest,
+  TypedSchemaManifest,
+  UpdateInput,
+} from '../types.js'
 
 const schema = {
   users: {
@@ -18,6 +24,10 @@ const schema = {
 
 const dataSource: SheetDataSource = {
   async load() {},
+  assertWritable() {},
+  async appendRow() {},
+  async updateCells() {},
+  async deleteRow() {},
   async getSheet() {
     return {
       headers: ['id:number', 'name', 'email?', 'active:boolean'],
@@ -108,6 +118,118 @@ describe('client type inference', () => {
     }
 
     void checkTypes
+  })
+})
+
+describe('write operation types', () => {
+  type User = {
+    id: number
+    name: string
+    email: string | null
+    active: boolean
+  }
+
+  it('should require non-nullable fields in create input', () => {
+    function valid() {
+      const input: CreateInput<User> = { id: 1, name: 'Alice', active: true }
+      return db.users.create({ data: input })
+    }
+
+    function invalidMissing() {
+      // @ts-expect-error name is required
+      return db.users.create({ data: { id: 1, active: true } })
+    }
+
+    function invalidType() {
+      // @ts-expect-error id must be a number
+      return db.users.create({ data: { id: '1', name: 'Alice', active: true } })
+    }
+
+    function invalidNull() {
+      // @ts-expect-error name is non-nullable
+      return db.users.create({ data: { id: 1, name: null, active: true } })
+    }
+
+    void valid
+    void invalidMissing
+    void invalidType
+    void invalidNull
+  })
+
+  it('should allow nullable fields to be omitted or null in create input', () => {
+    function valid() {
+      const first: CreateInput<User> = { id: 1, name: 'Alice', active: true }
+      const second: CreateInput<User> = {
+        id: 2,
+        name: 'Bob',
+        email: null,
+        active: false,
+      }
+      return [first, second]
+    }
+
+    function invalidUnknown() {
+      // @ts-expect-error unknown field
+      return db.users.create({ data: { id: 1, name: 'Alice', active: true, unknown: 1 } })
+    }
+
+    void valid
+    void invalidUnknown
+  })
+
+  it('should allow partial updates including null for nullable fields', () => {
+    function valid() {
+      const input: UpdateInput<User> = { email: null }
+      return db.users.update({ where: { id: 1 }, data: input })
+    }
+
+    function invalidType() {
+      // @ts-expect-error email must be string or null
+      return db.users.update({ where: { id: 1 }, data: { email: 123 } })
+    }
+
+    function invalidUnknown() {
+      // @ts-expect-error unknown field
+      return db.users.update({ where: { id: 1 }, data: { unknown: 1 } })
+    }
+
+    function invalidNull() {
+      // @ts-expect-error name is non-nullable
+      return db.users.update({ where: { id: 1 }, data: { name: null } })
+    }
+
+    function missingWhere() {
+      // @ts-expect-error where is required
+      return db.users.update({ data: { name: 'Alice' } })
+    }
+
+    void valid
+    void invalidType
+    void invalidUnknown
+    void invalidNull
+    void missingWhere
+  })
+
+  it('should require where and return Row types for all write operations', () => {
+    function valid() {
+      const created: Promise<User> = db.users.create({
+        data: { id: 1, name: 'Alice', active: true },
+      })
+      const updated: Promise<User> = db.users.update({
+        where: { id: 1 },
+        data: { name: 'Alicia' },
+      })
+      const deleted: Promise<User> = db.users.delete({ where: { id: 1 } })
+      return { created, updated, deleted }
+    }
+
+    function invalidDelete() {
+      // @ts-expect-error where is required
+      return db.users.delete({})
+    }
+
+    void valid
+    void invalidDelete
   })
 })
 
