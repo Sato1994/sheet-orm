@@ -8,7 +8,9 @@ Shared foundation layer used by both the CLI and the runtime client.
 - Infer column types from data samples
 - Define shared TypeScript types
 - Provide custom error classes
-- Load service account credentials and create authenticated clients
+- Resolve service account credentials or API keys for authentication
+- Resolve spreadsheet IDs and Google Sheets URLs
+- Classify Google Sheets API errors and redact API keys
 - Read sheet values using `UNFORMATTED_VALUE`
 
 ## Structure
@@ -16,7 +18,9 @@ Shared foundation layer used by both the CLI and the runtime client.
 - `schema/` - Schema parsing and type inference logic
 - `types/` - Shared type definitions
 - `errors/` - Custom error classes
-- `auth.ts` - Credential loading and JWT creation
+- `auth.ts` - Credential loading, JWT creation, and API key resolution
+- `spreadsheet-id.ts` - Spreadsheet ID / URL normalization
+- `sheets-api-error.ts` - Google Sheets API error classification and redaction
 - `sheets.ts` - Raw value reading with `UNFORMATTED_VALUE`
 - `index.ts` - Core module exports
 

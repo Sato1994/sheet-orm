@@ -147,9 +147,18 @@ export type SheetORMClient<M extends SchemaManifest> = {
 /**
  * Options for createClient
  */
-export interface ClientOptions {
-  /** Google Spreadsheet ID */
-  sheetId: string
-  /** Credentials JSON path or parsed service account credentials */
-  credentials: string | ServiceAccountCredentials
-}
+export type ClientOptions =
+  | {
+      /** Google Spreadsheet ID */
+      sheetId: string
+      /** Credentials JSON path or parsed service account credentials */
+      credentials: string | ServiceAccountCredentials
+      apiKey?: never
+    }
+  | {
+      /** Google Spreadsheet ID */
+      sheetId: string
+      /** Google API key for a publicly shared spreadsheet */
+      apiKey: string
+      credentials?: never
+    }

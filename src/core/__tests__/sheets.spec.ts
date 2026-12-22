@@ -109,6 +109,36 @@ describe('readSheetData', () => {
     await expect(readSheetData(sheet)).rejects.toThrow(SchemaMismatchError)
   })
 
+  it('should throw when all header cells are blank during header loading', async () => {
+    const sheet = createFakeSheet()
+    ;(sheet.loadHeaderRow as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error(
+        'All your header cells are blank - fill the first row with header values before trying to interact with rows'
+      )
+    )
+
+    await expect(readSheetData(sheet)).rejects.toThrow(SchemaMismatchError)
+  })
+
+  it('should throw when duplicate headers are detected during header loading', async () => {
+    const sheet = createFakeSheet()
+    ;(sheet.loadHeaderRow as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error(
+        'Duplicate header detected: "id". Please make sure all non-empty headers are unique'
+      )
+    )
+
+    await expect(readSheetData(sheet)).rejects.toThrow(SchemaMismatchError)
+  })
+
+  it('should rethrow API errors raised while loading headers', async () => {
+    const sheet = createFakeSheet()
+    const apiError = Object.assign(new Error('forbidden'), { response: { status: 403 } })
+    ;(sheet.loadHeaderRow as ReturnType<typeof vi.fn>).mockRejectedValue(apiError)
+
+    await expect(readSheetData(sheet)).rejects.toBe(apiError)
+  })
+
   it('should throw when all headers are empty', async () => {
     const sheet = createFakeSheet({ headers: ['', '  '] })
 

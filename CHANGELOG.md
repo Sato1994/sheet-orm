@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- API key authentication for publicly shared spreadsheets via `createClient({ apiKey })`, `sorm pull --api-key`, and the `SORM_API_KEY` environment variable.
+- `sorm pull --sheet-id` now accepts Google Sheets URLs in addition to raw spreadsheet IDs.
+- `InvalidSpreadsheetIdError` for invalid spreadsheet IDs and unsupported URLs.
+- Runnable API key example in `examples/basic` and Japanese documentation in `README.ja.md`.
+
+### Changed
+
+- `ClientOptions` and `PullOptions` are now mutually exclusive union types instead of interfaces. Object literal usage remains compatible, but extending these types with `interface` is no longer supported.
+- `sorm pull` now fails on authentication, API, and network errors instead of skipping affected sheets. Empty sheets and sheets without headers are still skipped.
+- Authentication errors now provide guidance specific to API key or service account authentication.
+- `sorm pull` now uses `SORM_API_KEY` when neither `--credentials` nor `--api-key` is provided.
+
+### Fixed
+
+- `readSheetData` no longer converts all header-loading failures into `SchemaMismatchError`.
+- `sorm pull` no longer skips sheets when reading fails due to authentication or API errors.
+
+### Security
+
+- API keys are redacted from error messages and attached causes.
+
 ## [0.1.0] - 2026-12-14
 
 ### Added

@@ -10,11 +10,17 @@ export type {
 } from './types/index.js'
 
 // Authentication
-export { READONLY_SCOPES, createAuthClient, loadCredentials } from './auth.js'
+export { READONLY_SCOPES, createAuthClient, createSheetsAuth, loadCredentials } from './auth.js'
 
 // Sheet value reading
 export { readSheetData } from './sheets.js'
 export type { RawSheetData, RawSheetRow, ReadSheetDataOptions } from './sheets.js'
+
+// Spreadsheet ID / URL resolution
+export { resolveSpreadsheetId } from './spreadsheet-id.js'
+
+// Google Sheets API error classification
+export { classifySheetsApiError } from './sheets-api-error.js'
 
 // Schema utilities
 export { parseHeader, parseHeaders } from './schema/parser.js'
@@ -27,6 +33,7 @@ export {
   CellConversionError,
   CredentialsError,
   InvalidQueryError,
+  InvalidSpreadsheetIdError,
   SchemaMismatchError,
   SchemaParseError,
   SheetsApiError,

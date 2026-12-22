@@ -1,7 +1,8 @@
 import { describe, expect, expectTypeOf, it } from 'vitest'
+import type { PullOptions } from '../../core/types/index.js'
 import { createClientInternal } from '../client.js'
 import type { SheetDataSource } from '../gateway.js'
-import type { SchemaManifest, TypedSchemaManifest } from '../types.js'
+import type { ClientOptions, SchemaManifest, TypedSchemaManifest } from '../types.js'
 
 const schema = {
   users: {
@@ -107,6 +108,53 @@ describe('client type inference', () => {
     }
 
     void checkTypes
+  })
+})
+
+describe('authentication option types', () => {
+  it('should reject both credentials and apiKey in ClientOptions', () => {
+    function invalidBoth() {
+      // @ts-expect-error credentials and apiKey are mutually exclusive
+      const options: ClientOptions = { sheetId: 'id', credentials: 'path', apiKey: 'key' }
+      return options
+    }
+
+    void invalidBoth
+  })
+
+  it('should reject missing authentication in ClientOptions', () => {
+    function invalidNeither() {
+      // @ts-expect-error credentials or apiKey is required
+      const options: ClientOptions = { sheetId: 'id' }
+      return options
+    }
+
+    void invalidNeither
+  })
+
+  it('should reject both credentials and apiKey in PullOptions', () => {
+    function invalidBoth() {
+      // @ts-expect-error credentials and apiKey are mutually exclusive
+      const options: PullOptions = {
+        sheetId: 'id',
+        output: 'generated',
+        credentials: 'path',
+        apiKey: 'key',
+      }
+      return options
+    }
+
+    void invalidBoth
+  })
+
+  it('should reject missing authentication in PullOptions', () => {
+    function invalidNeither() {
+      // @ts-expect-error credentials or apiKey is required
+      const options: PullOptions = { sheetId: 'id', output: 'generated' }
+      return options
+    }
+
+    void invalidNeither
   })
 })
 

@@ -6,11 +6,13 @@ Runtime library used by applications to query Google Sheets.
 
 - Provide a Prisma-like read-only query API (`findMany`, `findFirst`)
 - Build and execute queries against Google Sheets
+- Support service account and API key authentication
 - Read unformatted cell values with `UNFORMATTED_VALUE`
 - Convert raw cell values into typed values
 - Manage Google Sheets API connections
 
-Write operations (`create`, `update`, `delete`) are planned for a later phase.
+API key authentication is intended for publicly shared spreadsheets. Write
+operations (`create`, `update`, `delete`) are planned for a later phase.
 
 ## Structure
 

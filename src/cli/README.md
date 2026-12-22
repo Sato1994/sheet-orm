@@ -5,6 +5,8 @@ Development-time command-line tools for SheetORM.
 ## Responsibility
 
 - Execute the `sorm pull` command
+- Accept service account credentials, API keys, or `SORM_API_KEY`
+- Accept spreadsheet IDs or Google Sheets URLs
 - Fetch schemas from the Google Sheets API
 - Generate TypeScript interfaces and the runtime schema manifest
 - Write generated files to the user's project
@@ -12,6 +14,7 @@ Development-time command-line tools for SheetORM.
 ## Structure
 
 - `commands/` - Individual CLI command implementations
+- `options.ts` - Pure authentication option resolution
 - `generator.ts` - TypeScript and manifest generation
 - `templates/` - Reserved for future code generation templates
 - `index.ts` - CLI entry point (cac setup)
