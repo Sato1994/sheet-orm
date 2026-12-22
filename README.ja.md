@@ -19,7 +19,7 @@ Google Sheets を型安全に扱う、Prisma ライクなクライアントで�
 - `where` / `orderBy` / `limit` / `offset`
 - 公開スプレッドシート向けの APIキー認証（読み取り専用）
 - 非公開スプレッドシート向けのサービスアカウント認証
-- `sorm pull` でスプレッドシート ID と Google Sheets URL の両方を受け付け
+- `sorm pull` と `createClient` でスプレッドシート ID と Google Sheets URL の両方を受け付け
 - 非ASCII・記号・改行を含むヘッダーに対応
 - 設定ファイル不要
 

@@ -70,10 +70,10 @@ const deleted = await db.users.delete({
 })
 ```
 
-`createClient` normalizes `sheetId` with `resolveSpreadsheetId`, so it accepts
-either a raw spreadsheet ID or a Google Sheets URL. Invalid IDs and unsupported
-URLs (such as published-to-web URLs) throw `InvalidSpreadsheetIdError` before
-authentication runs.
+`createClient` normalizes and validates `sheetId`, so it accepts either a raw
+spreadsheet ID or a Google Sheets URL. Invalid IDs and unsupported URLs (such as
+published-to-web URLs) throw `InvalidSpreadsheetIdError` before authentication
+runs.
 
 `findFirst` accepts `FindFirstQuery`, which excludes `limit`. `update` and
 `delete` require a non-empty `where` matching exactly one row. Write operations

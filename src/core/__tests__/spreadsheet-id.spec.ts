@@ -44,6 +44,11 @@ describe('resolveSpreadsheetId', () => {
     expect(() => resolveSpreadsheetId('not a valid id')).toThrow(InvalidSpreadsheetIdError)
   })
 
+  it('should reject non-string input', () => {
+    expect(() => resolveSpreadsheetId(undefined as never)).toThrow(InvalidSpreadsheetIdError)
+    expect(() => resolveSpreadsheetId(null as never)).toThrow(InvalidSpreadsheetIdError)
+  })
+
   it('should reject URLs from other hosts', () => {
     expect(() =>
       resolveSpreadsheetId('https://example.com/spreadsheets/d/1Abc_def-123/edit')
@@ -53,6 +58,9 @@ describe('resolveSpreadsheetId', () => {
   it('should reject published sheet URLs', () => {
     expect(() =>
       resolveSpreadsheetId('https://docs.google.com/spreadsheets/d/e/2PACX-1vSomething/pubhtml')
+    ).toThrow(InvalidSpreadsheetIdError)
+    expect(() =>
+      resolveSpreadsheetId('https://docs.google.com/spreadsheets/u/0/d/e/2PACX-1vSomething/pubhtml')
     ).toThrow(InvalidSpreadsheetIdError)
   })
 

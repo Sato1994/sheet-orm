@@ -138,6 +138,20 @@ describe('createClient spreadsheet ID resolution', () => {
     expect(state.constructorSheetId).toBe('query-sheet-id')
   })
 
+  it('should accept a URL without a scheme and a URL with a trailing slash', () => {
+    createClient(schema, {
+      sheetId: 'docs.google.com/spreadsheets/d/schemeless-sheet-id/edit',
+      apiKey: 'test-api-key',
+    })
+    expect(state.constructorSheetId).toBe('schemeless-sheet-id')
+
+    createClient(schema, {
+      sheetId: 'https://docs.google.com/spreadsheets/d/trailing-sheet-id/',
+      apiKey: 'test-api-key',
+    })
+    expect(state.constructorSheetId).toBe('trailing-sheet-id')
+  })
+
   it('should trim surrounding whitespace from a URL or raw ID', () => {
     createClient(schema, {
       sheetId: '  https://docs.google.com/spreadsheets/d/trimmed-url-id/edit  ',
@@ -189,6 +203,16 @@ describe('createClient spreadsheet ID resolution', () => {
     expect(state.constructorSheetId).toBeUndefined()
   })
 
+  it('should reject an invalid URL path shape', () => {
+    expect(() =>
+      createClient(schema, {
+        sheetId: 'https://docs.google.com/spreadsheets/foo',
+        apiKey: 'test-api-key',
+      })
+    ).toThrow(InvalidSpreadsheetIdError)
+    expect(state.constructorSheetId).toBeUndefined()
+  })
+
   it('should reject a published-to-web URL', () => {
     expect(() =>
       createClient(schema, {
@@ -196,6 +220,39 @@ describe('createClient spreadsheet ID resolution', () => {
         apiKey: 'test-api-key',
       })
     ).toThrow(InvalidSpreadsheetIdError)
+    expect(state.constructorSheetId).toBeUndefined()
+  })
+
+  it('should reject a user-scoped published-to-web URL', () => {
+    expect(() =>
+      createClient(schema, {
+        sheetId: 'https://docs.google.com/spreadsheets/u/0/d/e/token/pubhtml',
+        apiKey: 'test-api-key',
+      })
+    ).toThrow(InvalidSpreadsheetIdError)
+    expect(state.constructorSheetId).toBeUndefined()
+  })
+
+  it('should report InvalidSpreadsheetIdError before authentication errors', () => {
+    expect(() =>
+      createClient(schema, {
+        sheetId: 'https://example.com/spreadsheets/d/sheet-id/edit',
+        credentials: {
+          client_email: 'test@example.com',
+          private_key: 'fake-key',
+        },
+        apiKey: 'test-api-key',
+      } as never)
+    ).toThrow(InvalidSpreadsheetIdError)
+
+    expect(() => createClient(schema, { sheetId: '' } as never)).toThrow(InvalidSpreadsheetIdError)
+    expect(state.constructorSheetId).toBeUndefined()
+  })
+
+  it('should reject a missing sheetId at runtime', () => {
+    expect(() => createClient(schema, { apiKey: 'test-api-key' } as never)).toThrow(
+      InvalidSpreadsheetIdError
+    )
     expect(state.constructorSheetId).toBeUndefined()
   })
 })

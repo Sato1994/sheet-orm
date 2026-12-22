@@ -19,7 +19,7 @@ A type-safe, Prisma-like client for Google Sheets.
 - `where`, `orderBy`, `limit`, and `offset`
 - API key authentication for publicly shared spreadsheets (read-only)
 - Service account authentication for private spreadsheets
-- Accepts spreadsheet IDs or Google Sheets URLs in `sorm pull`
+- Accepts spreadsheet IDs or Google Sheets URLs in `sorm pull` and `createClient`
 - Supports non-ASCII headers and quoted property names
 - No configuration file required
 
