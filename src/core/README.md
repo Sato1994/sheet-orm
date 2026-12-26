@@ -4,7 +4,8 @@ Shared foundation layer used by both the CLI and the runtime client.
 
 ## Responsibility
 
-- Parse spreadsheet headers into column definitions
+- Parse spreadsheet headers into column definitions, including relation annotations
+- Resolve and validate relation definitions across sheets
 - Infer column types from data samples
 - Define shared TypeScript types
 - Provide custom error classes
@@ -16,7 +17,7 @@ Shared foundation layer used by both the CLI and the runtime client.
 
 ## Structure
 
-- `schema/` - Schema parsing and type inference logic
+- `schema/` - Schema parsing, naming, relation resolution, and type inference logic
 - `types/` - Shared type definitions
 - `errors/` - Custom error classes
 - `auth.ts` - Credential loading, JWT creation, scope selection, and API key resolution

@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
   constructorCalls: [] as Array<{ spreadsheetId: string; auth: unknown }>,
   loadInfo: vi.fn(),
   getCellsInRangeUsers: vi.fn(),
+  extraSheets: [] as Array<Record<string, unknown>>,
 }))
 
 // Mock google-spreadsheet module
@@ -22,8 +23,9 @@ vi.mock('google-spreadsheet', () => {
   return {
     GoogleSpreadsheet: class MockGoogleSpreadsheet {
       title = 'Test Spreadsheet'
-      sheetCount = 6
+      sheetCount = 6 + state.extraSheets.length
       sheetsByIndex = [
+        ...state.extraSheets,
         {
           title: 'users',
           loadHeaderRow: vi.fn().mockResolvedValue(undefined),
@@ -105,10 +107,22 @@ import {
   AuthenticationError,
   CredentialsError,
   InvalidSpreadsheetIdError,
+  RelationParseError,
   SheetsApiError,
   SpreadsheetNotFoundError,
 } from '../../src/core/errors/index.js'
 import type { PullOptions } from '../../src/core/types/index.js'
+
+function createMockSheet(title: string, headers: string[], rows: unknown[][] = []) {
+  return {
+    title,
+    loadHeaderRow: vi.fn().mockResolvedValue(undefined),
+    headerValues: headers,
+    rowCount: Math.max(1, rows.length + 1),
+    lastColumnLetter: String.fromCharCode(64 + headers.length),
+    getCellsInRange: vi.fn().mockResolvedValue(rows),
+  }
+}
 
 async function suppressLogs<T>(fn: () => Promise<T>): Promise<{ result: T; logs: string[] }> {
   const logs: string[] = []
@@ -136,6 +150,7 @@ describe('sorm pull E2E', () => {
 
   beforeEach(() => {
     state.constructorCalls = []
+    state.extraSheets = []
     state.loadInfo.mockReset()
     state.loadInfo.mockResolvedValue(undefined)
     state.getCellsInRangeUsers.mockReset()
@@ -216,6 +231,71 @@ describe('sorm pull E2E', () => {
     expect(content).toContain('sheetName: "日本語シート"')
     expect(content).toContain('header: "括弧（テスト）"')
     expect(content).toContain('} as const satisfies TypedSchemaManifest<SheetORMSchema>')
+  })
+
+  it('should generate relation metadata without inferring types from relation cell data', async () => {
+    state.extraSheets = [
+      createMockSheet(
+        'posts',
+        ['id:number', 'author_id:ref(users.id)'],
+        [
+          [1, ''],
+          [2, ''],
+        ]
+      ),
+    ]
+
+    const options: PullOptions = {
+      sheetId: 'test-spreadsheet-id',
+      credentials: credentialsPath,
+      output: testOutputDir,
+    }
+
+    await suppressLogs(() => pull(options))
+
+    const content = fs.readFileSync(path.join(testOutputDir, 'client.ts'), 'utf-8')
+    expect(content).toContain('export interface Posts {')
+    expect(content).toContain('  id: number;')
+    expect(content).toContain('  author_id: number;')
+    expect(content).not.toContain('author_id: number | null;')
+    expect(content).toContain(
+      'author: { kind: "many-to-one", targetSheet: "users", targetProperty: "users", localColumn: "author_id", targetColumn: "id" },'
+    )
+    expect(content).toContain(
+      'posts: { kind: "one-to-many", targetSheet: "posts", targetProperty: "posts", localColumn: "id", targetColumn: "author_id" },'
+    )
+    expect(content).toContain('header: "author_id:ref(users.id)"')
+  })
+
+  it('should fail on invalid relation headers without overwriting existing output', async () => {
+    state.extraSheets = [createMockSheet('posts', ['id:number', 'author_id:ref(users.id'])]
+    fs.mkdirSync(testOutputDir, { recursive: true })
+    const outputPath = path.join(testOutputDir, 'client.ts')
+    fs.writeFileSync(outputPath, 'existing output', 'utf-8')
+
+    const options: PullOptions = {
+      sheetId: 'test-spreadsheet-id',
+      credentials: credentialsPath,
+      output: testOutputDir,
+    }
+
+    await expect(suppressLogs(() => pull(options))).rejects.toThrow(RelationParseError)
+    expect(fs.readFileSync(outputPath, 'utf-8')).toBe('existing output')
+  })
+
+  it('should fail when a relation target sheet is skipped as invalid', async () => {
+    state.extraSheets = [
+      createMockSheet('posts', ['id:number', 'author_id:ref(duplicate_headers.id)']),
+    ]
+
+    const options: PullOptions = {
+      sheetId: 'test-spreadsheet-id',
+      credentials: credentialsPath,
+      output: testOutputDir,
+    }
+
+    await expect(suppressLogs(() => pull(options))).rejects.toThrow(RelationParseError)
+    expect(fs.existsSync(path.join(testOutputDir, 'client.ts'))).toBe(false)
   })
 
   it('should fail when credentials file does not exist', async () => {

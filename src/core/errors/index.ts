@@ -53,6 +53,68 @@ export class SchemaParseError extends SheetORMError {
 }
 
 /**
+ * Error thrown when a relation header annotation is invalid
+ */
+export class RelationParseError extends SchemaParseError {
+  constructor(message: string, header?: string) {
+    super(message, header)
+    this.name = 'RelationParseError'
+  }
+}
+
+/**
+ * Error thrown when a foreign key value has no matching row in the target sheet
+ */
+export class ForeignKeyNotFoundError extends SheetORMError {
+  constructor(
+    public readonly sheetName: string,
+    public readonly field: string,
+    public readonly value: unknown,
+    public readonly targetSheet: string,
+    public readonly targetColumn: string
+  ) {
+    super(
+      `Foreign key violation in sheet "${sheetName}": field "${field}" value ${JSON.stringify(value)} not found in "${targetSheet}"."${targetColumn}"`
+    )
+    this.name = 'ForeignKeyNotFoundError'
+  }
+}
+
+/**
+ * Error thrown when a relation reference cannot be resolved while loading related rows
+ */
+export class RelationIntegrityError extends SheetORMError {
+  constructor(
+    public readonly sheetName: string,
+    public readonly field: string,
+    public readonly value: unknown,
+    public readonly targetSheet: string,
+    public readonly targetColumn: string
+  ) {
+    super(
+      `Relation integrity error in sheet "${sheetName}": field "${field}" value ${JSON.stringify(value)} has no matching row in "${targetSheet}"."${targetColumn}"`
+    )
+    this.name = 'RelationIntegrityError'
+  }
+}
+
+/**
+ * Error thrown when a relation target key is duplicated
+ */
+export class DuplicateRelationKeyError extends SheetORMError {
+  constructor(
+    public readonly sheetName: string,
+    public readonly column: string,
+    public readonly value: unknown
+  ) {
+    super(
+      `Duplicate relation key ${JSON.stringify(value)} in sheet "${sheetName}" column "${column}"; relation keys must be unique`
+    )
+    this.name = 'DuplicateRelationKeyError'
+  }
+}
+
+/**
  * Error thrown when spreadsheet is not found or inaccessible
  */
 export class SpreadsheetNotFoundError extends SheetORMError {

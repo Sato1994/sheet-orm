@@ -4,8 +4,8 @@ Runtime library used by applications to query Google Sheets.
 
 ## Responsibility
 
-- Provide a Prisma-like query API (`findMany`, `findFirst`)
-- Provide single-row write operations (`create`, `update`, `delete`)
+- Provide a Prisma-like query API (`findMany`, `findFirst`) with typed relation `include`
+- Provide single-row write operations (`create`, `update`, `delete`) with FK existence checks
 - Build and execute queries and writes against Google Sheets
 - Support service account and API key authentication
 - Read unformatted cell values with `UNFORMATTED_VALUE`
@@ -26,6 +26,7 @@ spreadsheet. API key clients throw `WriteNotSupportedError` for write calls.
 - `google-sheets.ts` - Google Sheets data source
 - `converter.ts` - Cell value conversion for reads
 - `query.ts` - `where`, `orderBy`, `limit`, and `offset`
+- `relations.ts` - Relation include validation, joins, key indexes, operation caching, and FK checks
 - `write.ts` - Write input validation, normalization, serialization, and cell mapping
 - `operations/` - Reserved for future operation modules
 

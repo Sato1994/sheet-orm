@@ -17,6 +17,7 @@ Google Sheets を型安全に扱う、Prisma ライクなクライアントで�
 - 型安全な `findMany` / `findFirst`
 - 型安全な単一行の `create` / `update` / `delete`（0.2.0 で予定、`main` では利用可能）
 - `where` / `orderBy` / `limit` / `offset`
+- ヘッダーで定義する型安全なリレーションと `include`（多対1・1対多）
 - 公開スプレッドシート向けの APIキー認証（読み取り専用）
 - 非公開スプレッドシート向けのサービスアカウント認証
 - `sorm pull` と `createClient` でスプレッドシート ID と Google Sheets URL の両方を受け付け
@@ -187,6 +188,7 @@ const db = createClient(schema, {
 | `active:boolean` | `boolean` |
 | `note?` | `string \| null` |
 | `score:number?` | `number \| null` |
+| `author_id:ref(users.id)` | 参照先カラムの型（リレーション FK） |
 
 - 型サフィックスがない場合、型は先頭100行から推論されます。null許容かどうかは全行で確認されます。
 - `?` を付けると null許容カラムになります。
@@ -251,6 +253,72 @@ const users = await db.users.findMany({
 - `null` は常に最後にソートされます。
 - 文字列のソートはコードユニット順です。
 - `findFirst` は `limit` 以外の同じオプションを受け付けます。
+
+## リレーション
+
+リレーションはカラムヘッダーで定義し、`sorm pull` が解決します。
+
+```text
+<column>:ref(<targetSheet>.<targetColumn>[, <forwardName>[, <inverseName>]])?
+```
+
+例:
+
+| ヘッダー | 意味 |
+|----------|------|
+| `author_id:ref(users.id)` | `posts.author_id` → `users.id`。リレーション名は順方向 `author`、逆方向 `posts`（既定） |
+| `author_id:ref(users.id, author, authoredPosts)` | 順方向・逆方向のリレーション名を明示 |
+| `parent_id:ref(categories.id, parent, children)?` | nullable な自己参照 |
+| `editor_id?` | 通常の nullable カラム（リレーションなし） |
+
+- 参照先カラムはパース後の名前（型サフィックスなし）で指定します（`id:number` ではなく `id`）。
+- 参照先カラムは存在し、nullable でなく（空セルが黙ってキー照合に混ざらないようにするため）、`string` または `number` である必要があります。
+- 順方向名の既定は FK 列名から末尾の `_id` または `Id` を除いた名前です。導出できない場合は明示名が必要です。
+- 逆方向名の既定は子シートのスキーマプロパティ名です。
+- 自己参照では、シートのプロパティ名と異なる逆方向名を明示する必要があります。
+- 名前は同じシートの列名・他のリレーション名と衝突してはいけません。`AND` / `OR` や `__proto__` などの危険な名前は拒否されます。
+- キーの一意性は `sorm pull` では検証されず、リレーション読み込み時に重複する親キーが実行時エラーになります。
+- 同じ2シート間の複数リレーションは、明示名が一意であれば利用できます。
+- v1 では `.`・括弧・カンマを含むシート名は参照できません。
+- リレーション注釈の構文エラーは `sorm pull` を失敗させます。それ以外の不正ヘッダーは従来どおり警告してスキップします。
+
+### リレーションのクエリ
+
+`include` で取得します。1階層まで、宣言済みのリレーションのみ指定できます。
+
+```ts
+const posts = await db.posts.findMany({
+  where: { published: true },
+  include: {
+    author: true,
+    comments: {
+      where: { approved: true },
+      orderBy: { createdAt: 'desc' },
+      limit: 5,
+    },
+  },
+})
+// (Post & { author: User; comments: Comment[] })[]
+```
+
+- 多対1は `true` のみ受け付けます。FK が nullable なら `Target | null`、非 nullable なら `Target` になります。
+- 1対多は `true` または `{ where?, orderBy?, limit?, offset? }` を受け付け、設定は親ごとに適用されます。既定順はシートの行順です。
+- ネストした `include`、`where` でのリレーション条件、リレーションによるソート、子クエリ内の `include` は未対応です。
+- 1クエリ内で参照するシートは最大1回だけ読み込まれます（N+1 なし）。
+- FK が `null` の場合は結果も `null` です。FK が非 null で参照先が存在しない場合は、nullable な FK でも `RelationIntegrityError` を投げます。
+- 空キー（空セル / `''`）は索引対象外です。親キーの重複は `DuplicateRelationKeyError`、子の FK 重複は正常です。親キーの一意性は親シート（多対1では参照先シート、1対多では元シート）の全行で確認されます。
+- 索引構築時にはキーカラムの全行が変換され、壊れたキーセルがある場合は `CellConversionError` を投げます。
+- 多対多、1対1、複合キー、ネスト書き込み、カスケード削除は未対応です。
+
+### 書き込み時の外部キーチェック
+
+`create` / `update` は書き込み前にリレーションの FK カラムを参照先シートと照合します。
+
+- 書き込む FK のうち非 null の値のみ確認します。`update` で FK を指定しない場合は参照先シートを読みません。
+- 参照先が存在しない場合は `ForeignKeyNotFoundError` を投げ、シートを変更しません。
+- 参照先シートは自己参照を含め操作単位でキャッシュされます。
+- `delete` や親キーの変更・削除は検証しません。チェックはベストエフォートで非アトミックであり、新規作成した行はまだ存在しないため自分自身を参照できません。
+- 非 nullable `string` カラムの空文字 FK は値として扱われ、FK チェックに失敗します。
 
 ## データを書き込む
 
@@ -330,14 +398,15 @@ const deleted = await db.users.delete({
 - 行はシート上の位置で識別され、行番号は公開されません。`update` ですべてのセルを空にした行は
   シートに残りますが、クエリ結果には現れなくなります。
 - 各クエリはシートの全行を読み込み、メモリ上でフィルタ・ソートします。
-- リレーションと join には対応していません。
+- リレーションは多対1・1対多の1階層 `include` のみ対応しています。多対多、1対1、複合キー、ネストした include、リレーション条件、カスケード書き込み・削除は未対応です。
+- FK チェックはベストエフォートかつ非アトミックです。親キーの削除・変更は検証されません。
 - 日付は `Date` オブジェクトに変換されません。未フォーマット読み取りでは、日付形式のセルが数値シリアルとして返る場合があります。
 - 生成されたマニフェストは現在のシートヘッダーに依存します。ヘッダーが変わった場合は再生成してください。
 
 ## Roadmap
 
 - バッチ書き込み操作（`createMany` / `updateMany` / `deleteMany`）
-- リレーションと join
+- 発展的なリレーション（多対多、1対1、ネストした include、リレーション条件）
 - キャッシュと大量行のパフォーマンス改善
 
 ## トラブルシューティング
@@ -350,6 +419,8 @@ const deleted = await db.users.delete({
   **編集者** として共有されているか確認してください（**閲覧者** では書き込めません）。
 - **`RowNotFoundError` / `MultipleRowsMatchedError` になる**: `update` / `delete` は
   `where` がちょうど1行に一致する必要があります。`id` のような一意なカラムを使ってください。
+- **`RelationParseError` になる**: ヘッダー構文を確認してください。参照先カラムはパース後の名前（`:number` なし）で指定し、リレーション名は有効かつ一意な識別子である必要があります。`.`・括弧・カンマを含むシート名は参照できません。
+- **`RelationIntegrityError` / `DuplicateRelationKeyError` / `ForeignKeyNotFoundError` になる**: 参照切れ、参照先キーカラムの重複、FK の参照先不在を確認してください。
 - **APIキーエラーになる**: キーが有効で Google Sheets API に制限されているか確認してください。
   HTTP リファラ制限は CLI・サーバーからのリクエストでは動作しません。IP 制限を設定するか、
   アプリケーション制限を未設定にしてください。
