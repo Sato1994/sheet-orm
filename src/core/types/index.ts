@@ -11,6 +11,17 @@ export type CellValue = string | number | boolean | null | undefined
 /**
  * Definition of a single column parsed from spreadsheet header
  */
+export interface RelationReference {
+  /** Target sheet title (exact Google Sheets tab name) */
+  targetSheet: string
+  /** Target column property name (parsed, without type suffix) */
+  targetColumn: string
+  /** Optional forward relation name */
+  forwardName?: string
+  /** Optional inverse relation name */
+  inverseName?: string
+}
+
 export interface ColumnDefinition {
   /** Original header string, including any type or nullability suffix */
   header: string
@@ -20,6 +31,27 @@ export interface ColumnDefinition {
   type: ColumnType
   /** Whether the column allows null values */
   nullable: boolean
+  /** Relation annotation parsed from the header */
+  relation?: RelationReference
+}
+
+export type RelationKind = 'many-to-one' | 'one-to-many'
+
+export interface RelationManifest {
+  kind: RelationKind
+  /** Actual Google Sheets tab name used for data access */
+  targetSheet: string
+  /** Manifest property key of the target sheet used for type resolution */
+  targetProperty: string
+  /** Column property name on this sheet (FK column or parent key column) */
+  localColumn: string
+  /** Column property name on the target sheet (parent key or FK column) */
+  targetColumn: string
+}
+
+export interface RelationDefinition extends RelationManifest {
+  /** Relation name exposed through include */
+  name: string
 }
 
 /**
@@ -38,6 +70,8 @@ export interface SheetSchema {
   sheetName: string
   /** Column definitions parsed from header row */
   columns: ColumnDefinition[]
+  /** Resolved relation definitions (both forward and inverse directions) */
+  relations?: RelationDefinition[]
 }
 
 /**

@@ -1,12 +1,11 @@
 import { WRITE_SCOPES, createSheetsAuth } from '../core/auth.js'
 import {
+  InvalidQueryError,
   MultipleRowsMatchedError,
   RowNotFoundError,
-  SchemaMismatchError,
 } from '../core/errors/index.js'
 import type { RawSheetRow } from '../core/sheets.js'
 import { resolveSpreadsheetId } from '../core/spreadsheet-id.js'
-import { convertCell } from './converter.js'
 import type { SheetDataSource } from './gateway.js'
 import { GoogleSheetsDataSource } from './google-sheets.js'
 import {
@@ -17,15 +16,25 @@ import {
   matchesWhere,
   validateQuery,
 } from './query.js'
+import {
+  type OperationContext,
+  applyIncludes,
+  assertForeignKeysExist,
+  convertFullRow,
+  convertProjectedRow,
+  createOperationContext,
+  createRecord,
+  isPlainObject,
+  validateInclude,
+} from './relations.js'
 import type {
   ClientOptions,
-  ColumnManifest,
   CreateArgs,
   DeleteArgs,
   FindFirstQuery,
   FindManyQuery,
   OrderBy,
-  RowOf,
+  RelationMap,
   SchemaManifest,
   SheetClient,
   SheetManifest,
@@ -41,86 +50,47 @@ import {
   validateUpdateData,
 } from './write.js'
 
-/**
- * Create a row object with a null prototype so keys such as `__proto__` are safe.
- */
-function createRecord(): Record<string, unknown> {
-  return Object.create(null) as Record<string, unknown>
-}
-
 interface Candidate {
   row: RawSheetRow
   values: Record<string, unknown>
 }
 
-function validateHeaders<M extends SheetManifest>(manifest: M, headers: string[]): void {
-  const missingHeaders = Object.values(manifest.columns)
-    .map((column) => column.header)
-    .filter((header) => !headers.includes(header))
-
-  if (missingHeaders.length > 0) {
-    throw new SchemaMismatchError(manifest.sheetName, missingHeaders)
-  }
-}
-
-function convertProjectedRow(
-  row: RawSheetRow,
-  columns: Record<string, ColumnManifest>,
-  sheetName: string,
-  fields: ReadonlySet<string>
-): Record<string, unknown> {
-  const record = createRecord()
-
-  for (const property of fields) {
-    if (!Object.hasOwn(columns, property)) {
-      continue
-    }
-
-    const column = columns[property]
-    record[property] = convertCell(
-      row.values[column.header],
-      column,
-      sheetName,
-      property,
-      row.rowNumber
-    )
-  }
-
-  return record
-}
-
-function convertFullRow<M extends SheetManifest>(
-  row: RawSheetRow,
-  manifest: M,
-  allFields: ReadonlySet<string>
-): RowOf<M> {
-  const record = convertProjectedRow(row, manifest.columns, manifest.sheetName, allFields)
-  return record as RowOf<M>
-}
+type RowRecord = Record<string, unknown>
 
 /**
  * Create a sheet client backed by a data source
  */
-function createSheetClient<M extends SheetManifest>(
-  manifest: M,
+function createSheetClient(
+  schema: SchemaManifest,
+  sheetKey: string,
+  manifest: SheetManifest,
   dataSource: SheetDataSource
-): SheetClient<RowOf<M>> {
+): SheetClient<RowRecord, RelationMap> {
   const allowedFields = Object.keys(manifest.columns)
   const allFields = new Set(allowedFields)
 
-  const findMany = async (query: FindManyQuery<RowOf<M>> = {}): Promise<RowOf<M>[]> => {
-    validateQuery(query, allowedFields)
+  const findMany = async (
+    query: (FindManyQuery<RowRecord> & { include?: unknown }) | undefined = {}
+  ): Promise<RowRecord[]> => {
+    const queryObject: unknown = query
+    if (!isPlainObject(queryObject)) {
+      throw new InvalidQueryError('query must be an object')
+    }
 
-    if (query.limit === 0) {
+    const { include, ...queryOptions } = queryObject
+    validateQuery(queryOptions as FindManyQuery<RowRecord>, allowedFields)
+    const includeMap = validateInclude(schema, manifest, include)
+
+    const typedQuery = queryOptions as FindManyQuery<RowRecord>
+    if (typedQuery.limit === 0) {
       return []
     }
 
-    await dataSource.load()
-    const data = await dataSource.getSheet(manifest.sheetName)
-    validateHeaders(manifest, data.headers)
+    const context = createOperationContext(schema, dataSource)
+    const { data } = await context.getSheet(sheetKey)
 
-    const where = query.where as unknown as Where<Record<string, unknown>> | undefined
-    const orderBy = query.orderBy as unknown as OrderBy<Record<string, unknown>> | undefined
+    const where = typedQuery.where
+    const orderBy = typedQuery.orderBy
     const queryFields = new Set([...collectWhereFields(where), ...collectOrderByFields(orderBy)])
 
     const candidates: Candidate[] = data.rows.map((row) => ({
@@ -138,30 +108,46 @@ function createSheetClient<M extends SheetManifest>(
           (candidate, field) => candidate.values[field]
         )
       : filtered
-    const selected = applyLimitOffset<Candidate>(sorted, query.limit, query.offset)
+    const selected = applyLimitOffset(sorted, typedQuery.limit, typedQuery.offset)
+    const results = selected.map((candidate) => convertFullRow(candidate.row, manifest))
 
-    return selected.map((candidate) => convertFullRow(candidate.row, manifest, allFields))
+    if (includeMap && Object.keys(includeMap).length > 0) {
+      await applyIncludes(
+        schema,
+        manifest,
+        includeMap,
+        selected.map((candidate, index) => ({
+          row: candidate.row,
+          result: results[index],
+        })),
+        context
+      )
+    }
+
+    return results
   }
 
-  const findFirst = async (query: FindFirstQuery<RowOf<M>> = {}): Promise<RowOf<M> | null> => {
-    const rows = await findMany({ ...query, limit: 1 })
+  const findFirst = async (
+    query: (FindFirstQuery<RowRecord> & { include?: unknown }) | undefined = {}
+  ): Promise<RowRecord | null> => {
+    const rows = await findMany({
+      ...query,
+      limit: 1,
+    } as FindManyQuery<RowRecord> & { include?: unknown })
     return rows[0] ?? null
   }
 
   const findSingleMatch = async (
-    where: Where<RowOf<M>>
+    where: Where<RowRecord>,
+    context: OperationContext
   ): Promise<{ match: Candidate; headers: string[] }> => {
-    await dataSource.load()
-    const data = await dataSource.getSheet(manifest.sheetName)
-    validateHeaders(manifest, data.headers)
-
-    const whereClause = where as unknown as Where<Record<string, unknown>>
-    const whereFields = new Set(collectWhereFields(whereClause))
+    const { data } = await context.getSheet(sheetKey)
+    const whereFields = new Set(collectWhereFields(where))
     const candidates: Candidate[] = data.rows.map((row) => ({
       row,
       values: convertProjectedRow(row, manifest.columns, manifest.sheetName, whereFields),
     }))
-    const matches = candidates.filter((candidate) => matchesWhere(candidate.values, whereClause))
+    const matches = candidates.filter((candidate) => matchesWhere(candidate.values, where))
 
     if (matches.length === 0) {
       throw new RowNotFoundError(manifest.sheetName)
@@ -173,56 +159,64 @@ function createSheetClient<M extends SheetManifest>(
     return { match: matches[0], headers: data.headers }
   }
 
-  const create = async (args: CreateArgs<RowOf<M>>): Promise<RowOf<M>> => {
+  const create = async (args: CreateArgs<RowRecord>): Promise<RowRecord> => {
     dataSource.assertWritable()
     const normalized = validateCreateData(args?.data, manifest)
 
-    await dataSource.load()
-    const data = await dataSource.getSheet(manifest.sheetName)
-    validateHeaders(manifest, data.headers)
-
+    const context = createOperationContext(schema, dataSource)
+    const { data } = await context.getSheet(sheetKey)
     const values = buildCreateRowValues(data.headers, manifest, normalized)
+
+    await assertForeignKeysExist(schema, manifest, normalized as Record<string, unknown>, context)
     await dataSource.appendRow(manifest.sheetName, values)
 
-    return normalized as unknown as RowOf<M>
+    return normalized as unknown as RowRecord
   }
 
-  const update = async (args: UpdateArgs<RowOf<M>>): Promise<RowOf<M>> => {
+  const update = async (args: UpdateArgs<RowRecord>): Promise<RowRecord> => {
     dataSource.assertWritable()
     validateNonEmptyWhere(args?.where, allowedFields)
     const normalized = validateUpdateData(args?.data, manifest)
 
-    const { match, headers } = await findSingleMatch(args.where)
-    const existing = convertFullRow(match.row, manifest, allFields)
+    const context = createOperationContext(schema, dataSource)
+    const { match, headers } = await findSingleMatch(args.where, context)
+    const existing = convertFullRow(match.row, manifest)
     const updates = buildUpdateCells(match.row.rowNumber, headers, manifest, normalized)
 
+    await assertForeignKeysExist(schema, manifest, normalized as Record<string, unknown>, context)
     await dataSource.updateCells(manifest.sheetName, updates)
 
     const merged = createRecord()
-    const existingRecord = existing as Record<string, unknown>
-    for (const property of allowedFields) {
-      merged[property] = existingRecord[property]
+    for (const property of allFields) {
+      merged[property] = existing[property]
     }
     for (const [property, value] of Object.entries(normalized)) {
       merged[property] = value
     }
 
-    return merged as RowOf<M>
+    return merged
   }
 
-  const deleteRow = async (args: DeleteArgs<RowOf<M>>): Promise<RowOf<M>> => {
+  const deleteRow = async (args: DeleteArgs<RowRecord>): Promise<RowRecord> => {
     dataSource.assertWritable()
     validateNonEmptyWhere(args?.where, allowedFields)
 
-    const { match } = await findSingleMatch(args.where)
-    const existing = convertFullRow(match.row, manifest, allFields)
+    const context = createOperationContext(schema, dataSource)
+    const { match } = await findSingleMatch(args.where, context)
+    const existing = convertFullRow(match.row, manifest)
 
     await dataSource.deleteRow(manifest.sheetName, match.row.rowNumber)
 
     return existing
   }
 
-  return { findMany, findFirst, create, update, delete: deleteRow }
+  return {
+    findMany,
+    findFirst,
+    create,
+    update,
+    delete: deleteRow,
+  } as unknown as SheetClient<RowRecord, RelationMap>
 }
 
 /**
@@ -236,10 +230,10 @@ export function createClientInternal<M extends SchemaManifest>(
 ): SheetORMClient<M> {
   const sheets = Object.entries(schema).map(([property, manifest]) => [
     property,
-    createSheetClient(manifest, dataSource),
+    createSheetClient(schema, property, manifest, dataSource),
   ])
 
-  return Object.fromEntries(sheets) as SheetORMClient<M>
+  return Object.fromEntries(sheets) as unknown as SheetORMClient<M>
 }
 
 /**

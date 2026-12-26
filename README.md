@@ -17,6 +17,7 @@ A type-safe, Prisma-like client for Google Sheets.
 - Type-safe `findMany` and `findFirst`
 - Type-safe single-row `create`, `update`, and `delete` (planned for 0.2.0; available on `main`)
 - `where`, `orderBy`, `limit`, and `offset`
+- Type-safe relations declared in headers with `include` (many-to-one and one-to-many)
 - API key authentication for publicly shared spreadsheets (read-only)
 - Service account authentication for private spreadsheets
 - Accepts spreadsheet IDs or Google Sheets URLs in `sorm pull` and `createClient`
@@ -191,6 +192,7 @@ The first row must contain the column headers.
 | `active:boolean` | `boolean` |
 | `note?` | `string \| null` |
 | `score:number?` | `number \| null` |
+| `author_id:ref(users.id)` | Target column type (relation FK) |
 
 - Without a type suffix, the type is inferred from the first 100 rows. Nullability is checked against all rows.
 - Use `?` to mark a column as nullable.
@@ -255,6 +257,69 @@ const users = await db.users.findMany({
 - `null` values are always sorted last.
 - String sorting uses code-unit order.
 - `findFirst` accepts the same options as `findMany` except `limit`.
+
+## Relations
+
+Relations are declared in column headers and resolved by `sorm pull`:
+
+```text
+<column>:ref(<targetSheet>.<targetColumn>[, <forwardName>[, <inverseName>]])?
+```
+
+For example:
+
+| Header | Meaning |
+|--------|---------|
+| `author_id:ref(users.id)` | `posts.author_id` → `users.id`; relation names default to `author` (forward) and `posts` (inverse) |
+| `author_id:ref(users.id, author, authoredPosts)` | Explicit forward and inverse relation names |
+| `parent_id:ref(categories.id, parent, children)?` | Nullable self-reference |
+| `editor_id?` | Regular nullable column (no relation) |
+
+- The target column's parsed name is used, without type suffixes (`id`, not `id:number`).
+- The target column must exist, must be non-nullable, and must be `string` or `number`.
+- Forward names default to the FK column name with a trailing `_id` or `Id` removed; if no name can be derived, specify one explicitly.
+- Inverse names default to the child sheet's schema property name.
+- Names must not collide with columns or other relations on the same sheet. `AND`, `OR`, and dangerous names such as `__proto__` are rejected.
+- Multiple relations between the same two sheets are allowed when names are explicit and unique.
+- Sheet names containing `.`, parentheses, or commas cannot be referenced in v1.
+- Relation annotation syntax errors fail `sorm pull`; other invalid headers are still skipped with a warning as before.
+
+### Querying relations
+
+Use `include`, limited to one level and declared relations only:
+
+```ts
+const posts = await db.posts.findMany({
+  where: { published: true },
+  include: {
+    author: true,
+    comments: {
+      where: { approved: true },
+      orderBy: { createdAt: 'desc' },
+      limit: 5,
+    },
+  },
+})
+// (Post & { author: User; comments: Comment[] })[]
+```
+
+- Many-to-one accepts only `true`. A nullable FK produces `Target | null`; a non-nullable FK produces `Target`.
+- One-to-many accepts `true` or `{ where?, orderBy?, limit?, offset? }`, applied per parent. Results default to sheet row order.
+- Nested `include`, relation filters in `where`, ordering by relations, and includes inside child queries are not supported.
+- Each referenced sheet is read at most once per query (no N+1 reads).
+- A `null` FK resolves to `null`. A non-null FK with no matching target throws `RelationIntegrityError`, even on a nullable FK.
+- Empty keys (blank cells / `''`) are never indexed. Duplicate parent keys throw `DuplicateRelationKeyError`; duplicate child FKs are allowed. Parent-key uniqueness is checked over all rows of the target sheet.
+- Many-to-many, one-to-one, composite keys, nested writes, and cascading deletes are not supported.
+
+### Foreign key checks on write
+
+`create` and `update` validate relation FK columns against the target sheet before writing:
+
+- Only non-null FK values that are part of the write are checked; a missing FK in `update` does not read the target sheet.
+- Missing targets throw `ForeignKeyNotFoundError` and leave the sheet unchanged.
+- Target sheets are cached per operation, including self-references.
+- `delete` and changes/deletes of parent keys are not validated. Checks are best-effort and not atomic, and a newly created row cannot reference itself because it does not exist yet.
+- An empty-string FK on a non-nullable string column is treated as a value and fails the FK check.
 
 ## Write data
 
@@ -343,14 +408,15 @@ for a `boolean` column.
   If an `update` makes every cell in a row empty, the row stays in the sheet but
   is skipped by queries.
 - Each query loads all rows from the sheet and filters/sorts in memory.
-- Relations and joins are not supported.
+- Relations support only one-level `include` for many-to-one and one-to-many. Many-to-many, one-to-one, composite keys, nested includes, relation filters, and cascading writes/deletes are not supported.
+- FK checks are best-effort and non-atomic; deleting or changing parent keys is not validated.
 - Dates are not converted to `Date` objects. With unformatted reads, date-formatted cells may appear as numeric serial values.
 - A generated manifest depends on the current sheet headers. If headers change, regenerate the schema.
 
 ## Roadmap
 
 - Batch write operations (`createMany`, `updateMany`, `deleteMany`)
-- Relations and joins
+- Advanced relations (many-to-many, one-to-one, nested includes, relation filters)
 - Caching and large-sheet performance improvements
 
 ## Troubleshooting
@@ -364,6 +430,8 @@ for a `boolean` column.
   with the service account as **Editor**, not **Viewer**.
 - **`RowNotFoundError` / `MultipleRowsMatchedError`**: `update` and `delete`
   require `where` to match exactly one row. Use a unique column such as `id`.
+- **`RelationParseError`**: Check the header syntax. The target column is the parsed column name (without `:number`), relation names must be valid unique identifiers, and sheet names containing `.`, parentheses, or commas are unsupported.
+- **`RelationIntegrityError` / `DuplicateRelationKeyError` / `ForeignKeyNotFoundError`**: Check for dangling references, duplicate keys in the target key column, or missing FK targets.
 - **API key errors**: Confirm that the key is valid and restricted to the
   Google Sheets API. HTTP referrer restrictions do not work for CLI/server
   requests; use an IP restriction or no application restriction.

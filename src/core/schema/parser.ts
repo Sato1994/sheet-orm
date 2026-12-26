@@ -1,11 +1,17 @@
-import { SchemaParseError } from '../errors/index.js'
-import type { ColumnDefinition, ColumnType } from '../types/index.js'
+import { RelationParseError, SchemaParseError } from '../errors/index.js'
+import type { ColumnDefinition, ColumnType, RelationReference } from '../types/index.js'
 
 /**
  * Pattern to match explicit type suffix in header
  * Examples: "age:number", "active:boolean", "name:string"
  */
 const TYPE_SUFFIX_PATTERN = /^(.+):(\w+)$/
+
+/**
+ * Pattern to match relation annotation suffix
+ * Examples: "author_id:ref(users.id)", "author_id:ref(users.id, author)"
+ */
+const RELATION_SUFFIX_PATTERN = /^(.+):ref\(([^()]+)\)$/
 
 /**
  * Pattern to match nullable suffix
@@ -17,6 +23,45 @@ const NULLABLE_SUFFIX_PATTERN = /^(.+)\?$/
  * Valid type suffixes that can be explicitly specified
  */
 const VALID_TYPES: readonly ColumnType[] = ['string', 'number', 'boolean']
+
+function parseRelationReference(header: string, body: string): RelationReference {
+  const args = body.split(',').map((part) => part.trim())
+
+  if (args.length < 1 || args.length > 3) {
+    throw new RelationParseError(
+      'Relation annotation must be ref(<sheet>.<column>[, <forwardName>[, <inverseName>]])',
+      header
+    )
+  }
+
+  if (args.some((arg) => arg.length === 0)) {
+    throw new RelationParseError('Relation annotation arguments cannot be empty', header)
+  }
+
+  const target = args[0]
+  const dotIndex = target.indexOf('.')
+  if (dotIndex <= 0 || dotIndex === target.length - 1) {
+    throw new RelationParseError('Relation target must be in the form <sheet>.<column>', header)
+  }
+
+  const targetSheet = target.slice(0, dotIndex).trim()
+  const targetColumn = target.slice(dotIndex + 1).trim()
+
+  if (!targetSheet || !targetColumn) {
+    throw new RelationParseError('Relation target must be in the form <sheet>.<column>', header)
+  }
+
+  const relation: RelationReference = { targetSheet, targetColumn }
+
+  if (args[1] !== undefined) {
+    relation.forwardName = args[1]
+  }
+  if (args[2] !== undefined) {
+    relation.inverseName = args[2]
+  }
+
+  return relation
+}
 
 /**
  * Parse a single header string into a ColumnDefinition
@@ -50,6 +95,35 @@ export function parseHeader(header: string): ColumnDefinition {
   if (nullableMatch) {
     name = nullableMatch[1]
     nullable = true
+  }
+
+  // Detect relation annotations before checking plain type suffixes.
+  // Any header containing ":ref(" is treated as a relation annotation; malformed
+  // annotations are fatal instead of silently becoming a plain column name.
+  if (name.includes(':ref(')) {
+    const relationMatch = RELATION_SUFFIX_PATTERN.exec(name)
+    if (!relationMatch) {
+      throw new RelationParseError('Invalid relation annotation syntax', header)
+    }
+
+    const columnName = relationMatch[1].trim()
+    if (!columnName) {
+      throw new RelationParseError('Column name cannot be empty after parsing', header)
+    }
+    if (columnName.includes(':')) {
+      throw new RelationParseError(
+        'Relation columns cannot also declare a type suffix; the type is inferred from the target',
+        header
+      )
+    }
+
+    return {
+      header: trimmed,
+      name: columnName,
+      type,
+      nullable,
+      relation: parseRelationReference(header, relationMatch[2]),
+    }
   }
 
   // Check for explicit type suffix

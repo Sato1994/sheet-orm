@@ -2,7 +2,7 @@ import * as fs from 'node:fs'
 import * as path from 'node:path'
 import { GoogleSpreadsheet } from 'google-spreadsheet'
 import { createSheetsAuth, toGoogleAuth } from '../../core/auth.js'
-import { SchemaMismatchError } from '../../core/errors/index.js'
+import { RelationParseError, SchemaMismatchError } from '../../core/errors/index.js'
 import { inferTypeWithNullability } from '../../core/schema/inferrer.js'
 import { parseHeader } from '../../core/schema/parser.js'
 import { classifySheetsApiError } from '../../core/sheets-api-error.js'
@@ -20,8 +20,13 @@ const SAMPLE_SIZE = 100
  * Parse a column header with optional type inference from data
  */
 function parseColumnWithInference(header: string, dataValues: CellValue[]): ColumnDefinition {
-  // First, parse the header for explicit type annotations
+  // First, parse the header for explicit type or relation annotations
   const parsed = parseHeader(header)
+
+  // Relation columns take their type and nullability from the annotation/target
+  if (parsed.relation) {
+    return parsed
+  }
 
   // If no explicit type was provided (default string) and we have data,
   // try to infer the type from the data
@@ -112,6 +117,9 @@ export async function pull(options: {
         const column = parseColumnWithInference(header, dataValues)
         columns.push(column)
       } catch (error) {
+        if (error instanceof RelationParseError) {
+          throw error
+        }
         const message = error instanceof Error ? error.message : String(error)
         console.log(`    ⚠️  Skipping invalid column "${header}": ${message}`)
       }

@@ -1,4 +1,9 @@
-import type { ColumnType, ServiceAccountCredentials } from '../core/types/index.js'
+import type {
+  ColumnType,
+  RelationKind,
+  RelationManifest,
+  ServiceAccountCredentials,
+} from '../core/types/index.js'
 
 /**
  * Runtime metadata for a single column
@@ -18,6 +23,8 @@ export interface SheetManifest {
   sheetName: string
   /** Property name to column metadata */
   columns: Record<string, ColumnManifest>
+  /** Relation name to relation metadata */
+  relations?: Record<string, RelationManifest>
 }
 
 /**
@@ -50,6 +57,7 @@ export type TypedSchemaManifest<TSchema> = {
     columns: {
       [C in keyof TSchema[K]]: TypedColumnManifest<TSchema[K][C]>
     }
+    relations?: Record<string, RelationManifest>
   }
 }
 
@@ -172,11 +180,90 @@ export interface DeleteArgs<Row> {
 }
 
 /**
+ * Runtime description of a single relation available on a sheet client
+ */
+export interface RelationInfo<Row = unknown> {
+  kind: RelationKind
+  target: Row
+  nullable: boolean
+}
+
+export type RelationMap = Record<string, RelationInfo<unknown>>
+
+type NoRelations = Record<never, never>
+
+type RelationValue<Relation> = Relation extends {
+  kind: 'one-to-many'
+  target: infer Target
+}
+  ? Target[]
+  : Relation extends { kind: 'many-to-one'; target: infer Target; nullable: true }
+    ? Target | null
+    : Relation extends { kind: 'many-to-one'; target: infer Target }
+      ? Target
+      : never
+
+/**
+ * Allowed `include` argument for a sheet client
+ */
+export type IncludeInput<Relations extends RelationMap> = {
+  [K in keyof Relations]?: Relations[K] extends {
+    kind: 'one-to-many'
+    target: infer Target
+  }
+    ? true | FindManyQuery<Target>
+    : Relations[K] extends { kind: 'many-to-one' }
+      ? true
+      : never
+}
+
+/**
+ * Additional relation properties added to rows when `include` is specified
+ */
+export type Included<Relations extends RelationMap, Include> = {
+  [K in keyof Include & keyof Relations]: RelationValue<Relations[K]>
+}
+
+type SheetRelationsOf<M extends SheetManifest> = M extends {
+  readonly relations: infer Relations
+}
+  ? Relations
+  : NoRelations
+
+type RelationInfoFor<M extends SchemaManifest, K extends keyof M, Relation> = Relation extends {
+  readonly kind: 'one-to-many'
+  readonly targetProperty: infer P extends keyof M
+}
+  ? { kind: 'one-to-many'; target: RowOf<M[P]>; nullable: false }
+  : Relation extends {
+        readonly kind: 'many-to-one'
+        readonly targetProperty: infer P extends keyof M
+        readonly localColumn: infer L extends keyof M[K]['columns']
+      }
+    ? {
+        kind: 'many-to-one'
+        target: RowOf<M[P]>
+        nullable: M[K]['columns'][L]['nullable'] extends true ? true : false
+      }
+    : never
+
+/**
+ * Relation map computed from a generated schema manifest for one sheet
+ */
+export type ClientRelations<M extends SchemaManifest, K extends keyof M> = {
+  [R in keyof SheetRelationsOf<M[K]>]: RelationInfoFor<M, K, SheetRelationsOf<M[K]>[R]>
+}
+
+/**
  * Query API for a single sheet
  */
-export interface SheetClient<Row> {
-  findMany(query?: FindManyQuery<Row>): Promise<Row[]>
-  findFirst(query?: FindFirstQuery<Row>): Promise<Row | null>
+export interface SheetClient<Row, Relations extends RelationMap = NoRelations> {
+  findMany<I extends IncludeInput<Relations> = NoRelations>(
+    query?: FindManyQuery<Row> & { include?: I }
+  ): Promise<Array<Row & Included<Relations, I>>>
+  findFirst<I extends IncludeInput<Relations> = NoRelations>(
+    query?: FindFirstQuery<Row> & { include?: I }
+  ): Promise<(Row & Included<Relations, I>) | null>
   create(args: CreateArgs<Row>): Promise<Row>
   update(args: UpdateArgs<Row>): Promise<Row>
   delete(args: DeleteArgs<Row>): Promise<Row>
@@ -186,7 +273,7 @@ export interface SheetClient<Row> {
  * Root client type. Each generated sheet property exposes a SheetClient.
  */
 export type SheetORMClient<M extends SchemaManifest> = {
-  [K in keyof M]: SheetClient<RowOf<M[K]>>
+  [K in keyof M]: SheetClient<RowOf<M[K]>, ClientRelations<M, K>>
 }
 
 /**

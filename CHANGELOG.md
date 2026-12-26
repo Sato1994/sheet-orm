@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Single-row write operations `create`, `update`, and `delete` on `SheetClient`, with typed `CreateInput` / `UpdateInput` and argument types.
 - `InvalidWriteError`, `RowNotFoundError`, `MultipleRowsMatchedError`, and `WriteNotSupportedError`.
 - Runnable write example in `examples/write`.
+- Header relation annotations (`<column>:ref(<sheet>.<column>[, <forwardName>[, <inverseName>]])?`) for many-to-one, one-to-many, and self relations.
+- Typed `include` support in `findMany` and `findFirst` for one-level relations, with typed many-to-one (nullable-aware) and one-to-many results.
+- Generated schema manifests now include `relations` metadata when relations are declared.
+- Foreign key existence checks on `create` and `update` for relation FK columns.
+- `RelationParseError`, `ForeignKeyNotFoundError`, `RelationIntegrityError`, and `DuplicateRelationKeyError`.
+- `IncludeInput`, `Included`, `RelationInfo`, `RelationMap`, `ClientRelations`, and relation definition types exported from the public API.
 
 ### Changed
 
@@ -26,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `sorm pull` now uses `SORM_API_KEY` when neither `--credentials` nor `--api-key` is provided.
 - `createClient` service account clients now request the write scope (`https://www.googleapis.com/auth/spreadsheets`). `sorm pull` keeps the read-only scope.
 - `SheetClient` now includes `create`, `update`, and `delete`.
+- `SheetClient` accepts an optional second generic for relations; existing `SheetClient<Row>` usage remains compatible.
+- `sorm pull` now fails on relation annotation syntax or resolution errors while continuing to skip other invalid headers. Relation columns take their type from the target column.
+- Relation metadata output is deterministic and omitted for schemas without relations, preserving generated output byte-for-byte.
 
 ### Fixed
 
