@@ -49,6 +49,22 @@ export function resolveRelations(schemas: SheetSchema[]): SheetSchema[] {
     sheetIndex.set(schemas[index].sheetName, index)
   }
 
+  const hasColumnAnnotations = schemas.some((schema) =>
+    schema.columns.some((column) => column.relation !== undefined)
+  )
+  if (!hasColumnAnnotations) {
+    return schemas.map((schema) => {
+      const clone: SheetSchema = {
+        sheetName: schema.sheetName,
+        columns: schema.columns.map((column) => ({ ...column })),
+      }
+      if (schema.relations && schema.relations.length > 0) {
+        clone.relations = schema.relations.map((relation) => ({ ...relation }))
+      }
+      return clone
+    })
+  }
+
   const columnNames = schemas.map((schema) => new Set(schema.columns.map((column) => column.name)))
   const relations: RelationDefinition[][] = schemas.map(() => [])
   const usedRelationNames: Set<string>[] = schemas.map(() => new Set())
@@ -164,6 +180,13 @@ export function resolveRelations(schemas: SheetSchema[]): SheetSchema[] {
       }
 
       const inverseName = column.relation.inverseName ?? names[schemaIndex].propertyName
+
+      if (targetIndex === schemaIndex && inverseName === names[targetIndex].propertyName) {
+        throw new RelationParseError(
+          `Self-referencing relation on sheet "${schema.sheetName}" must specify an inverse name different from the sheet property name "${names[targetIndex].propertyName}"`,
+          column.header
+        )
+      }
 
       addRelation(
         schemaIndex,

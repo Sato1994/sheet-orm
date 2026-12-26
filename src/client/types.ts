@@ -221,7 +221,9 @@ export type IncludeInput<Relations extends RelationMap> = {
  * Additional relation properties added to rows when `include` is specified
  */
 export type Included<Relations extends RelationMap, Include> = {
-  [K in keyof Include & keyof Relations]: RelationValue<Relations[K]>
+  [K in keyof Include & keyof Relations as undefined extends Include[K] ? never : K]: RelationValue<
+    Relations[K]
+  >
 }
 
 type SheetRelationsOf<M extends SheetManifest> = M extends {

@@ -116,6 +116,12 @@ export function parseHeader(header: string): ColumnDefinition {
         header
       )
     }
+    if (columnName.includes('?')) {
+      throw new RelationParseError(
+        'Nullable marker "?" must be placed at the end of the relation header',
+        header
+      )
+    }
 
     return {
       header: trimmed,

@@ -115,6 +115,7 @@ function createSheetClient(
       await applyIncludes(
         schema,
         manifest,
+        data,
         includeMap,
         selected.map((candidate, index) => ({
           row: candidate.row,

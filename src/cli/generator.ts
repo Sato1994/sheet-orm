@@ -134,7 +134,6 @@ import type { TypedSchemaManifest } from 'sheet-orm'
  */
 export function generateSingleInterface(schema: SheetSchema): string {
   assertUniqueColumnNames(schema)
-  const resolvedSchemas = resolveRelations([schema])
-  const [names] = buildSchemaNames([resolvedSchemas[0]])
-  return generateInterface(resolvedSchemas[0], names.typeName)
+  const [names] = buildSchemaNames([schema])
+  return generateInterface(schema, names.typeName)
 }

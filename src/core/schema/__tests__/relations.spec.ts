@@ -141,6 +141,50 @@ describe('resolveRelations', () => {
     ])
   })
 
+  it('requires an explicit inverse name for self relations', () => {
+    const schemas: SheetSchema[] = [
+      {
+        sheetName: 'categories',
+        columns: [
+          { header: 'id:number', name: 'id', type: 'number', nullable: false },
+          {
+            header: 'parent_id:ref(categories.id, parent)',
+            name: 'parent_id',
+            type: 'string',
+            nullable: false,
+            relation: {
+              targetSheet: 'categories',
+              targetColumn: 'id',
+              forwardName: 'parent',
+            },
+          },
+        ],
+      },
+    ]
+    expect(() => resolveRelations(schemas)).toThrow(RelationParseError)
+  })
+
+  it('preserves existing relations metadata when no column annotations are present', () => {
+    const schemas: SheetSchema[] = [
+      {
+        sheetName: 'users',
+        columns: [{ header: 'id:number', name: 'id', type: 'number', nullable: false }],
+        relations: [
+          {
+            name: 'posts',
+            kind: 'one-to-many',
+            targetSheet: 'posts',
+            targetProperty: 'posts',
+            localColumn: 'id',
+            targetColumn: 'author_id',
+          },
+        ],
+      },
+    ]
+    const resolved = resolveRelations(schemas)
+    expect(resolved[0].relations).toEqual(schemas[0].relations)
+  })
+
   it('uses the schema property name for inverse defaults when the sheet needs renaming', () => {
     const schemas: SheetSchema[] = [
       {

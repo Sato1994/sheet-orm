@@ -62,6 +62,10 @@ describe('parseHeader relation annotations', () => {
     expect(() => parseHeader('author_id:number:ref(users.id)')).toThrow(RelationParseError)
   })
 
+  it('rejects a nullable marker before ref', () => {
+    expect(() => parseHeader('author_id?:ref(users.id, author)')).toThrow(RelationParseError)
+  })
+
   it('rejects parentheses inside the reference', () => {
     expect(() => parseHeader('author_id:ref(users.id(foo))')).toThrow(RelationParseError)
   })

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   DuplicateRelationKeyError,
   ForeignKeyNotFoundError,
+  InvalidWriteError,
   SchemaMismatchError,
   WriteNotSupportedError,
 } from '../../core/errors/index.js'
@@ -111,7 +112,14 @@ describe('foreign key validation on write', () => {
 
     await expect(
       db.posts.create({ data: { id: 2, title: 'New', author_id: 999 } })
-    ).rejects.toThrow(ForeignKeyNotFoundError)
+    ).rejects.toMatchObject({
+      name: 'ForeignKeyNotFoundError',
+      sheetName: 'posts',
+      field: 'author_id',
+      value: 999,
+      targetSheet: 'users',
+      targetColumn: 'id',
+    })
     expect(source.appendRow).not.toHaveBeenCalled()
   })
 
@@ -123,6 +131,19 @@ describe('foreign key validation on write', () => {
       ForeignKeyNotFoundError
     )
     expect(source.updateCells).not.toHaveBeenCalled()
+  })
+
+  it('allows update when the new FK exists', async () => {
+    const source = createSource(defaultSheets())
+    const db = createClientInternal(schema, source.dataSource)
+
+    const updated = await db.posts.update({
+      where: { id: 1 },
+      data: { author_id: 2 },
+    })
+
+    expect(updated.author_id).toBe(2)
+    expect(source.updateCells).toHaveBeenCalledOnce()
   })
 
   it('does not read target sheets when updating non-FK fields', async () => {
@@ -272,17 +293,105 @@ describe('foreign key validation on write', () => {
     const source = createSource({
       categories: {
         headers: ['id:number', 'parent_id?'],
-        rows: [row(2, { 'id:number': 1, 'parent_id?': '' })],
+        rows: [
+          row(2, { 'id:number': 1, 'parent_id?': '' }),
+          row(3, { 'id:number': 2, 'parent_id?': 1 }),
+        ],
       },
     })
     const db = createClientInternal(selfSchema, source.dataSource)
 
-    await db.categories.create({ data: { id: 2, parent_id: 1 } })
+    await db.categories.create({ data: { id: 3, parent_id: 1 } })
     expect(source.getSheet).toHaveBeenCalledTimes(1)
 
-    await expect(db.categories.create({ data: { id: 3, parent_id: 3 } })).rejects.toThrow(
+    source.getSheet.mockClear()
+    await db.categories.update({ where: { id: 2 }, data: { parent_id: 1 } })
+    expect(source.getSheet).toHaveBeenCalledTimes(1)
+
+    await expect(db.categories.create({ data: { id: 4, parent_id: 4 } })).rejects.toThrow(
       ForeignKeyNotFoundError
     )
+  })
+
+  it('reads each distinct target sheet once for multiple FKs', async () => {
+    const multiTargetSchema = {
+      users: {
+        sheetName: 'users',
+        columns: { id: { header: 'id:number', type: 'number', nullable: false } },
+      },
+      categories: {
+        sheetName: 'categories',
+        columns: { id: { header: 'id:number', type: 'number', nullable: false } },
+      },
+      posts: {
+        sheetName: 'posts',
+        columns: {
+          id: { header: 'id:number', type: 'number', nullable: false },
+          author_id: { header: 'author_id:number', type: 'number', nullable: false },
+          category_id: {
+            header: 'category_id:number',
+            type: 'number',
+            nullable: false,
+          },
+        },
+        relations: {
+          author: {
+            kind: 'many-to-one',
+            targetSheet: 'users',
+            targetProperty: 'users',
+            localColumn: 'author_id',
+            targetColumn: 'id',
+          },
+          category: {
+            kind: 'many-to-one',
+            targetSheet: 'categories',
+            targetProperty: 'categories',
+            localColumn: 'category_id',
+            targetColumn: 'id',
+          },
+        },
+      },
+    } as const satisfies SchemaManifest
+
+    const source = createSource({
+      users: {
+        headers: ['id:number'],
+        rows: [row(2, { 'id:number': 1 })],
+      },
+      categories: {
+        headers: ['id:number'],
+        rows: [row(2, { 'id:number': 1 })],
+      },
+      posts: {
+        headers: ['id:number', 'author_id:number', 'category_id:number'],
+        rows: [],
+      },
+    })
+    const db = createClientInternal(multiTargetSchema, source.dataSource)
+
+    await db.posts.create({
+      data: { id: 1, author_id: 1, category_id: 1 },
+    })
+
+    expect(source.getSheet.mock.calls.map((call) => call[0])).toEqual([
+      'posts',
+      'users',
+      'categories',
+    ])
+  })
+
+  it('rejects relation properties from include results passed as update data', async () => {
+    const source = createSource(defaultSheets())
+    const db = createClientInternal(schema, source.dataSource)
+
+    const row = await db.posts.findFirst({
+      where: { id: 1 },
+      include: { author: true },
+    })
+    await expect(db.posts.update({ where: { id: 1 }, data: row as never })).rejects.toThrow(
+      InvalidWriteError
+    )
+    expect(source.updateCells).not.toHaveBeenCalled()
   })
 
   it('treats an empty string non-null FK as not found', async () => {

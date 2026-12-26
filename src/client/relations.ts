@@ -49,6 +49,49 @@ export function createRecord<T = unknown>(): Record<string, T> {
   return Object.create(null) as Record<string, T>
 }
 
+function getSchemaManifest(schema: SchemaManifest, property: string): SheetManifest | undefined {
+  return Object.hasOwn(schema, property) ? schema[property] : undefined
+}
+
+function getRelationTarget(schema: SchemaManifest, relation: RelationManifest): SheetManifest {
+  const target = getSchemaManifest(schema, relation.targetProperty)
+  if (!target) {
+    throw new InvalidQueryError(
+      `Relation targets unknown schema property "${relation.targetProperty}"`
+    )
+  }
+  if (relation.targetSheet !== target.sheetName) {
+    throw new SchemaMismatchError(
+      relation.targetSheet,
+      [],
+      `Relation target sheet "${relation.targetSheet}" does not match schema sheetName "${target.sheetName}" for property "${relation.targetProperty}"`
+    )
+  }
+  return target
+}
+
+function resolveIncludeTarget(
+  schema: SchemaManifest,
+  relation: RelationManifest,
+  name: string
+): SheetManifest {
+  const target = getSchemaManifest(schema, relation.targetProperty)
+  if (!target) {
+    throw new InvalidQueryError(
+      `Relation "${name}" targets unknown schema property "${relation.targetProperty}"`,
+      name
+    )
+  }
+  if (relation.targetSheet !== target.sheetName) {
+    throw new SchemaMismatchError(
+      relation.targetSheet,
+      [],
+      `Relation target sheet "${relation.targetSheet}" does not match schema sheetName "${target.sheetName}" for property "${relation.targetProperty}"`
+    )
+  }
+  return target
+}
+
 export function validateHeaders(manifest: SheetManifest, headers: string[]): void {
   const missingHeaders = Object.values(manifest.columns)
     .map((column) => column.header)
@@ -115,7 +158,7 @@ export function createOperationContext(
     },
 
     async getSheet(property: string) {
-      const manifest = schema[property]
+      const manifest = getSchemaManifest(schema, property)
       if (!manifest) {
         throw new InvalidQueryError(`Unknown sheet property "${property}" in schema`)
       }
@@ -162,13 +205,12 @@ function toRelationKey(
 }
 
 function getColumnManifest(manifest: SheetManifest, columnName: string): ColumnManifest {
-  const column = manifest.columns[columnName]
-  if (!column) {
+  if (!Object.hasOwn(manifest.columns, columnName)) {
     throw new InvalidQueryError(
       `Unknown relation column "${columnName}" in sheet "${manifest.sheetName}"`
     )
   }
-  return column
+  return manifest.columns[columnName]
 }
 
 export function buildParentKeyIndex(
@@ -256,13 +298,7 @@ export function validateInclude(
     }
 
     const relation = relations[name]
-    const target = schema[relation.targetProperty]
-    if (!target) {
-      throw new InvalidQueryError(
-        `Relation "${name}" targets unknown schema property "${relation.targetProperty}"`,
-        name
-      )
-    }
+    const target = resolveIncludeTarget(schema, relation, name)
 
     if (relation.kind === 'many-to-one') {
       if (spec !== true) {
@@ -309,73 +345,119 @@ function resolveRelation(manifest: SheetManifest, name: string): RelationManifes
 export async function applyIncludes(
   schema: SchemaManifest,
   sourceManifest: SheetManifest,
+  sourceData: SheetData,
   include: NormalizedInclude,
   candidates: IncludeCandidate[],
   context: OperationContext
 ): Promise<void> {
+  const parentIndexCache = new Map<string, Map<RelationKey, RawSheetRow>>()
+  const sourceParentIndexCache = new Map<string, Map<RelationKey, RawSheetRow>>()
+  const childIndexCache = new Map<string, Map<RelationKey, RawSheetRow[]>>()
+
   for (const [name, spec] of Object.entries(include)) {
     const relation = resolveRelation(sourceManifest, name)
-    const target = schema[relation.targetProperty]
-    if (!target) {
-      throw new InvalidQueryError(
-        `Relation "${name}" targets unknown schema property "${relation.targetProperty}"`,
-        name
-      )
+    const target = resolveIncludeTarget(schema, relation, name)
+
+    if (candidates.length === 0) {
+      continue
     }
 
-    const { manifest: targetManifest, data: targetData } = await context.getSheet(
-      relation.targetProperty
-    )
-
     if (relation.kind === 'many-to-one') {
-      const targetIndex = buildParentKeyIndex(targetManifest, relation.targetColumn, targetData)
       const localColumn = getColumnManifest(sourceManifest, relation.localColumn)
-
-      for (const candidate of candidates) {
-        const rawValue = candidate.row.values[localColumn.header]
+      const prepared = candidates.map((candidate) => {
         const converted = convertCell(
-          rawValue,
+          candidate.row.values[localColumn.header],
           localColumn,
           sourceManifest.sheetName,
           relation.localColumn,
           candidate.row.rowNumber
         )
+        const key =
+          converted === null
+            ? null
+            : toRelationKey(converted, sourceManifest.sheetName, relation.localColumn)
 
-        if (converted === null) {
-          candidate.result[name] = null
-          continue
-        }
-
-        const key = toRelationKey(converted, sourceManifest.sheetName, relation.localColumn)
-        if (key === null) {
+        if (converted !== null && key === null) {
           throw new RelationIntegrityError(
             sourceManifest.sheetName,
             relation.localColumn,
             converted,
-            targetManifest.sheetName,
+            target.sheetName,
             relation.targetColumn
           )
         }
 
-        const targetRow = targetIndex.get(key)
+        return { candidate, converted, key }
+      })
+
+      if (prepared.every((entry) => entry.converted === null)) {
+        for (const entry of prepared) {
+          entry.candidate.result[name] = null
+        }
+        continue
+      }
+
+      const { manifest: targetManifest, data: targetData } = await context.getSheet(
+        relation.targetProperty
+      )
+      const cacheKey = `${relation.targetProperty}\u0000${relation.targetColumn}`
+      let targetIndex = parentIndexCache.get(cacheKey)
+      if (!targetIndex) {
+        targetIndex = buildParentKeyIndex(targetManifest, relation.targetColumn, targetData)
+        parentIndexCache.set(cacheKey, targetIndex)
+      }
+
+      for (const entry of prepared) {
+        if (entry.converted === null) {
+          entry.candidate.result[name] = null
+          continue
+        }
+
+        const targetRow = entry.key === null ? undefined : targetIndex.get(entry.key)
         if (!targetRow) {
           throw new RelationIntegrityError(
             sourceManifest.sheetName,
             relation.localColumn,
-            converted,
+            entry.converted,
             targetManifest.sheetName,
             relation.targetColumn
           )
         }
 
-        candidate.result[name] = convertFullRow(targetRow, targetManifest)
+        entry.candidate.result[name] = convertFullRow(targetRow, targetManifest)
       }
       continue
     }
 
-    const childIndex = buildChildKeyIndex(targetManifest, relation.targetColumn, targetData)
     const localColumn = getColumnManifest(sourceManifest, relation.localColumn)
+
+    // Validate parent key uniqueness across all rows of the parent sheet.
+    const sourceCacheKey = `${sourceManifest.sheetName}\u0000${relation.localColumn}`
+    if (!sourceParentIndexCache.has(sourceCacheKey)) {
+      sourceParentIndexCache.set(
+        sourceCacheKey,
+        buildParentKeyIndex(sourceManifest, relation.localColumn, sourceData)
+      )
+    }
+
     const options: IncludeQueryOptions = spec === true ? {} : spec
+    if (options.limit === 0) {
+      for (const candidate of candidates) {
+        candidate.result[name] = []
+      }
+      continue
+    }
+
+    const { manifest: targetManifest, data: targetData } = await context.getSheet(
+      relation.targetProperty
+    )
+    const childCacheKey = `${relation.targetProperty}\u0000${relation.targetColumn}`
+    let childIndex = childIndexCache.get(childCacheKey)
+    if (!childIndex) {
+      childIndex = buildChildKeyIndex(targetManifest, relation.targetColumn, targetData)
+      childIndexCache.set(childCacheKey, childIndex)
+    }
+
     const childQueryFields = new Set([
       ...collectWhereFields(options.where as Where<RowRecord> | undefined),
       ...collectOrderByFields(options.orderBy as OrderBy<RowRecord> | undefined),
@@ -445,12 +527,7 @@ export async function assertForeignKeysExist(
       continue
     }
 
-    const target = schema[relation.targetProperty]
-    if (!target) {
-      throw new InvalidQueryError(
-        `Relation targets unknown schema property "${relation.targetProperty}"`
-      )
-    }
+    getRelationTarget(schema, relation)
 
     const { manifest: targetManifest, data: targetData } = await context.getSheet(
       relation.targetProperty

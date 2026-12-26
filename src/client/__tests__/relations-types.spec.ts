@@ -144,6 +144,18 @@ describe('relation type inference', () => {
     expect(expected).toEqual([])
   })
 
+  it('does not add relation properties whose include value is undefined', async () => {
+    const posts = await db.posts.findMany({ include: { author: undefined } })
+    const expected: Post[] = posts
+    expect(expected).toEqual([])
+
+    function invalidAccess() {
+      // @ts-expect-error author is not present when include value is undefined
+      return posts[0].author.id
+    }
+    void invalidAccess
+  })
+
   it('rejects invalid include usage at compile time', () => {
     function invalidUnknown() {
       // @ts-expect-error unknown relation

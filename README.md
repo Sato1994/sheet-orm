@@ -276,10 +276,12 @@ For example:
 | `editor_id?` | Regular nullable column (no relation) |
 
 - The target column's parsed name is used, without type suffixes (`id`, not `id:number`).
-- The target column must exist, must be non-nullable, and must be `string` or `number`.
+- The target column must exist, must be non-nullable (so blank cells cannot silently enter key matching), and must be `string` or `number`.
 - Forward names default to the FK column name with a trailing `_id` or `Id` removed; if no name can be derived, specify one explicitly.
 - Inverse names default to the child sheet's schema property name.
+- Self-referencing relations require an explicit inverse name that differs from the sheet property name.
 - Names must not collide with columns or other relations on the same sheet. `AND`, `OR`, and dangerous names such as `__proto__` are rejected.
+- Key uniqueness is not checked by `sorm pull`; duplicate parent keys are reported at runtime when the relation is loaded.
 - Multiple relations between the same two sheets are allowed when names are explicit and unique.
 - Sheet names containing `.`, parentheses, or commas cannot be referenced in v1.
 - Relation annotation syntax errors fail `sorm pull`; other invalid headers are still skipped with a warning as before.
@@ -308,7 +310,8 @@ const posts = await db.posts.findMany({
 - Nested `include`, relation filters in `where`, ordering by relations, and includes inside child queries are not supported.
 - Each referenced sheet is read at most once per query (no N+1 reads).
 - A `null` FK resolves to `null`. A non-null FK with no matching target throws `RelationIntegrityError`, even on a nullable FK.
-- Empty keys (blank cells / `''`) are never indexed. Duplicate parent keys throw `DuplicateRelationKeyError`; duplicate child FKs are allowed. Parent-key uniqueness is checked over all rows of the target sheet.
+- Empty keys (blank cells / `''`) are never indexed. Duplicate parent keys throw `DuplicateRelationKeyError`; duplicate child FKs are allowed. Parent-key uniqueness is checked over all rows of the parent sheet (the target of a many-to-one relation and the source of a one-to-many relation).
+- The key column is converted for every row when its index is built; a malformed key cell throws `CellConversionError`.
 - Many-to-many, one-to-one, composite keys, nested writes, and cascading deletes are not supported.
 
 ### Foreign key checks on write
